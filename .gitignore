@@ -1,11 +1,10 @@
 # Secrets
 .env
 
-# Python (server/)
-__pycache__/
-*.py[cod]
-.venv/
-venv/
+# .NET build output (server/)
+[Bb]in/
+[Oo]bj/
+.vs/
 
 # Local SQLite databases, in case one ever ends up inside the repo
 *.db

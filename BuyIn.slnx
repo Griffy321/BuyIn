@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/server/">
+    <Project Path="server/BuyIn.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+</Solution>
