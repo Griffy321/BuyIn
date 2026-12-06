@@ -1,68 +1,360 @@
-// #~#~ TODO: build the session repository (Python original: server/buyin/features/sessions/session_repository.py)
-// Every database query for sessions lives here. Session.cs and SessionPlayer.cs are already built.
-//
-// Follow the pattern in PlayerRepository.cs (write that one first):
-//   namespace BuyIn.Features.SessionRepository
-//   public static class SessionData   (matches PlayerData; nameof(SessionData) is the log resource,
-//                                       the same as Python's _RESOURCE = "SessionData")
-//
-// Constants (one place the names live, public so Program.cs can use DbName when it runs sessions.sql):
-//   DbName                 = "BuyInSession.db"
-//   SessionTableName       = "Sessions"
-//   SessionPlayerTableName = "SessionPlayers"
-// Both tables are in one file so SessionPlayers.SessionId can reference Sessions. The schema is
-// BuyIn.Data/Schemas/sessions.sql.
-//
-// Every method has the same shape as your GetPlayerInfo: try { using connection, using command,
-// parameters with "$Name", run it, log } catch (Exception exception) { Logger.Error(...); throw; }.
-// The Python file has the SQL and the exact log messages for each one.
-//
-// C# for the Python bits you'll need:
-//   .fetchone() is not None    readCommand.ExecuteScalar() != null    (no reader needed for "exists" checks)
-//   result.rowcount == 1       ExecuteNonQuery() returns the number of rows changed, so == 1
-//   a column that can be null  reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal)
-//   bool(row[3])               reader.GetBoolean(ordinal)   (works on SQLite's 0/1 INTEGER)
-//   a nullable value to save   command.Parameters.AddWithValue("$CashOut", (object?)value ?? DBNull.Value)
-//   datetime.isoformat()       dateTime.ToString("o")
-//   datetime.fromisoformat()   DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal)
-//                              (needs using System.Globalization;). This reads both Python's
-//                              "...+00:00" rows and C#'s "...Z" ones, and gives you back a UTC DateTime.
-//   IsSettled = False          use IsSettled = 0, which is what the other queries use
-//
-// Methods. "Active" means IsSettled = 0:
-//
-//   bool SessionExists(string sessionId)
-//     is there an active Sessions row with that SessionId
-//
-//   bool SessionPlayerExists(string sessionPlayerId)
-//     is there an active SessionPlayers row with that SessionPlayerId
-//
-//   Session? GetSessionInfo(string sessionId)
-//     select SessionId, HostPlayerId, InitializedAt, IsSettled, EndedAt. Build a new Session(hostPlayerId, sessionId),
-//     then set InitializedAt, IsSettled and EndedAt (EndedAt is null until the session is settled). null if no row.
-//
-//   SessionPlayer? GetSessionPlayerInfo(string sessionPlayerId)
-//     select all nine SessionPlayers columns. new SessionPlayer(playerId, sessionId, buyin, sessionPlayerId),
-//     then set JoinedAt, Status, IsSettled, CashOut, LeftAt. JoinedAt, Status, CashOut and LeftAt can
-//     all be null. null if no row.
-//
-//   bool PlayerCurrentlyInSession(string playerId)
-//     is there a SessionPlayers row for that PlayerId where (LeftAt is null or IsSettled = 0)
-//
-//   Session? SaveSession(Session session)
-//     insert SessionId, HostPlayerId, InitializedAt into Sessions (IsSettled has a default, EndedAt stays null).
-//     1 row changed -> log and return session; otherwise warn and return null.
-//
-//   SessionPlayer? SaveSessionPlayer(SessionPlayer sessionPlayer)
-//     insert SessionPlayerId, SessionId, PlayerId, Buyin, JoinedAt into SessionPlayers.
-//     1 row changed -> return sessionPlayer; otherwise null.
-//
-//   Session? EndSession(Session session)
-//     if session.EndedAt is null (SettleSession wasn't called) -> warn and return null before touching the db.
-//     update Sessions set IsSettled = 1, EndedAt where it's active and SessionId matches.
-//     1 row changed -> return session; otherwise warn "No active session to end" and return null.
-//
-//   SessionPlayer? EndSessionPlayer(SessionPlayer sessionPlayer)
-//     if sessionPlayer.LeftAt is null (SetCashedOut wasn't called) -> warn and return null.
-//     update SessionPlayers set IsSettled = 1, CashOut, LeftAt where it's active and SessionPlayerId matches.
-//     1 row changed -> return sessionPlayer; otherwise null.
+namespace BuyIn.Features.SessionRepository
+{
+    using System.Globalization;
+    using BuyIn.Data.Config;
+    using BuyIn.Features.Session;
+    using BuyIn.Features.SessionPlayer;
+    using BuyIn.Tools.Log;
+
+    // Every database query for sessions. "Active" means IsSettled = 0
+    public static class SessionData
+    {
+        public const string DbName = "BuyInSession.db";
+        public const string SessionTableName = "Sessions";
+        public const string SessionPlayerTableName = "SessionPlayers";
+
+        public static bool SessionExists(string sessionId)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    select
+                        SessionId
+                    from
+                        {SessionTableName}
+                    where
+                        1 = 1
+                        and IsSettled = 0
+                        and SessionId = $SessionId
+                    """;
+                command.Parameters.AddWithValue("$SessionId", sessionId);
+
+                bool found = command.ExecuteScalar() is not null;
+                Logger.Info(body: "Checked if session is active", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId, ["found"] = found });
+                return found;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to check if session is active", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId }, exception: exception);
+                throw;
+            }
+        }
+
+        public static bool SessionPlayerExists(string sessionPlayerId)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    select
+                        SessionPlayerId
+                    from
+                        {SessionPlayerTableName}
+                    where
+                        1 = 1
+                        and IsSettled = 0
+                        and SessionPlayerId = $SessionPlayerId
+                    """;
+                command.Parameters.AddWithValue("$SessionPlayerId", sessionPlayerId);
+
+                bool found = command.ExecuteScalar() is not null;
+                Logger.Info(body: "Checked if session player is active", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayerId, ["found"] = found });
+                return found;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to check if session player is active", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayerId }, exception: exception);
+                throw;
+            }
+        }
+
+        public static Session? GetSessionInfo(string sessionId)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    select
+                        SessionId,
+                        HostPlayerId,
+                        InitializedAt,
+                        IsSettled,
+                        EndedAt
+                    from
+                        {SessionTableName}
+                    where
+                        1 = 1
+                        and SessionId = $SessionId
+                    """;
+                command.Parameters.AddWithValue("$SessionId", sessionId);
+
+                using var reader = command.ExecuteReader();
+                if (reader.Read())
+                {
+                    var session = new Session(reader.GetString(reader.GetOrdinal("HostPlayerId")), reader.GetString(reader.GetOrdinal("SessionId")));
+                    session.InitializedAt = ParseDateTime(reader.GetString(reader.GetOrdinal("InitializedAt")));
+                    session.IsSettled = reader.GetBoolean(reader.GetOrdinal("IsSettled"));
+
+                    int endedAtOrdinal = reader.GetOrdinal("EndedAt"); // null until the session is settled
+                    session.EndedAt = reader.IsDBNull(endedAtOrdinal) ? null : ParseDateTime(reader.GetString(endedAtOrdinal));
+
+                    Logger.Info(body: "Session loaded", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId });
+                    return session;
+                }
+                Logger.Info(body: "Session not found", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to load session", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId }, exception: exception);
+                throw;
+            }
+        }
+
+        public static SessionPlayer? GetSessionPlayerInfo(string sessionPlayerId)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    select
+                        SessionPlayerId,
+                        SessionId,
+                        PlayerId,
+                        Buyin,
+                        JoinedAt,
+                        Status,
+                        IsSettled,
+                        CashOut,
+                        LeftAt
+                    from
+                        {SessionPlayerTableName}
+                    where
+                        1 = 1
+                        and SessionPlayerId = $SessionPlayerId
+                    """;
+                command.Parameters.AddWithValue("$SessionPlayerId", sessionPlayerId);
+
+                using var reader = command.ExecuteReader();
+                if (reader.Read())
+                {
+                    var sessionPlayer = new SessionPlayer(
+                        reader.GetString(reader.GetOrdinal("PlayerId")),
+                        reader.GetString(reader.GetOrdinal("SessionId")),
+                        reader.GetInt32(reader.GetOrdinal("Buyin")),
+                        reader.GetString(reader.GetOrdinal("SessionPlayerId"))
+                    );
+
+                    // JoinedAt, Status, CashOut and LeftAt can all be null
+                    int joinedAtOrdinal = reader.GetOrdinal("JoinedAt");
+                    int statusOrdinal = reader.GetOrdinal("Status");
+                    int cashOutOrdinal = reader.GetOrdinal("CashOut");
+                    int leftAtOrdinal = reader.GetOrdinal("LeftAt");
+                    sessionPlayer.JoinedAt = reader.IsDBNull(joinedAtOrdinal) ? null : ParseDateTime(reader.GetString(joinedAtOrdinal));
+                    sessionPlayer.Status = reader.IsDBNull(statusOrdinal) ? null : reader.GetString(statusOrdinal);
+                    sessionPlayer.IsSettled = reader.GetBoolean(reader.GetOrdinal("IsSettled"));
+                    sessionPlayer.CashOut = reader.IsDBNull(cashOutOrdinal) ? null : reader.GetInt32(cashOutOrdinal);
+                    sessionPlayer.LeftAt = reader.IsDBNull(leftAtOrdinal) ? null : ParseDateTime(reader.GetString(leftAtOrdinal));
+
+                    Logger.Info(body: "Session player loaded", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayerId });
+                    return sessionPlayer;
+                }
+                Logger.Info(body: "Session player not found", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayerId });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to load session player", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayerId }, exception: exception);
+                throw;
+            }
+        }
+
+        public static bool PlayerCurrentlyInSession(string playerId)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    select
+                        PlayerId
+                    from
+                        {SessionPlayerTableName}
+                    where
+                        1 = 1
+                        and (LeftAt is null or IsSettled = 0)
+                        and PlayerId = $PlayerId
+                    """;
+                command.Parameters.AddWithValue("$PlayerId", playerId);
+
+                bool found = command.ExecuteScalar() is not null;
+                Logger.Info(body: "Checked if player is in an active session", resource: nameof(SessionData), attributes: new() { ["playerId"] = playerId, ["found"] = found });
+                return found;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to check if player is in an active session", resource: nameof(SessionData), attributes: new() { ["playerId"] = playerId }, exception: exception);
+                throw;
+            }
+        }
+
+        public static Session? SaveSession(Session session)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    insert into {SessionTableName}(SessionId, HostPlayerId, InitializedAt)
+                    values($SessionId, $HostPlayerId, $InitializedAt)
+                    """;
+                command.Parameters.AddWithValue("$SessionId", session.SessionId);
+                command.Parameters.AddWithValue("$HostPlayerId", session.HostPlayerId);
+                command.Parameters.AddWithValue("$InitializedAt", session.InitializedAt.ToString("o"));
+
+                int rowCount = command.ExecuteNonQuery();
+                if (rowCount == 1)
+                {
+                    Logger.Info(body: "Session saved", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId, ["hostPlayerId"] = session.HostPlayerId });
+                    return session;
+                }
+                Logger.Warn(body: "Session insert didn't write a row", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId, ["hostPlayerId"] = session.HostPlayerId, ["rowCount"] = rowCount });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to save session", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId, ["hostPlayerId"] = session.HostPlayerId }, exception: exception);
+                throw;
+            }
+        }
+
+        public static SessionPlayer? SaveSessionPlayer(SessionPlayer sessionPlayer)
+        {
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                // IsSettled defaults to 0, and Status, CashOut and LeftAt stay null until the player's status changes or they cash out
+                command.CommandText = $"""
+                    insert into {SessionPlayerTableName}(SessionPlayerId, SessionId, PlayerId, Buyin, JoinedAt)
+                    values($SessionPlayerId, $SessionId, $PlayerId, $Buyin, $JoinedAt)
+                    """;
+                command.Parameters.AddWithValue("$SessionPlayerId", sessionPlayer.SessionPlayerId);
+                command.Parameters.AddWithValue("$SessionId", sessionPlayer.SessionId);
+                command.Parameters.AddWithValue("$PlayerId", sessionPlayer.PlayerId);
+                command.Parameters.AddWithValue("$Buyin", sessionPlayer.Buyin);
+                command.Parameters.AddWithValue("$JoinedAt", (object?)sessionPlayer.JoinedAt?.ToString("o") ?? DBNull.Value);
+
+                int rowCount = command.ExecuteNonQuery();
+                if (rowCount == 1)
+                {
+                    Logger.Info(body: "Session player saved", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["sessionId"] = sessionPlayer.SessionId, ["playerId"] = sessionPlayer.PlayerId, ["buyin"] = sessionPlayer.Buyin });
+                    return sessionPlayer;
+                }
+                Logger.Warn(body: "Session player insert didn't write a row", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionPlayer.SessionId, ["playerId"] = sessionPlayer.PlayerId, ["rowCount"] = rowCount });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to save session player", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionPlayer.SessionId, ["playerId"] = sessionPlayer.PlayerId }, exception: exception);
+                throw;
+            }
+        }
+
+        // Uses the EndedAt set on the object by session.SettleSession(...)
+        public static Session? EndSession(Session session)
+        {
+            if (session.EndedAt is null)
+            {
+                Logger.Warn(body: "Tried to end a session that hasn't been settled", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId });
+                return null;
+            }
+
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    update {SessionTableName}
+                    set
+                        IsSettled = 1,
+                        EndedAt = $EndedAt
+                    where
+                        1 = 1
+                        and IsSettled = 0
+                        and SessionId = $SessionId
+                    """;
+                command.Parameters.AddWithValue("$SessionId", session.SessionId);
+                command.Parameters.AddWithValue("$EndedAt", session.EndedAt.Value.ToString("o"));
+
+                int rowCount = command.ExecuteNonQuery();
+                if (rowCount == 1)
+                {
+                    Logger.Info(body: "Session ended", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId });
+                    return session;
+                }
+                Logger.Warn(body: "No active session to end", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId, ["rowCount"] = rowCount });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to end session", resource: nameof(SessionData), attributes: new() { ["sessionId"] = session.SessionId }, exception: exception);
+                throw;
+            }
+        }
+
+        // Uses the CashOut and LeftAt set on the object by sessionPlayer.SetCashedOut(...)
+        public static SessionPlayer? EndSessionPlayer(SessionPlayer sessionPlayer)
+        {
+            if (sessionPlayer.LeftAt is null)
+            {
+                Logger.Warn(body: "Tried to end a session player who hasn't cashed out", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId });
+                return null;
+            }
+
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    update {SessionPlayerTableName}
+                    set
+                        IsSettled = 1,
+                        CashOut = $CashOut,
+                        LeftAt = $LeftAt
+                    where
+                        1 = 1
+                        and IsSettled = 0
+                        and SessionPlayerId = $SessionPlayerId
+                    """;
+                command.Parameters.AddWithValue("$SessionPlayerId", sessionPlayer.SessionPlayerId);
+                command.Parameters.AddWithValue("$CashOut", (object?)sessionPlayer.CashOut ?? DBNull.Value);
+                command.Parameters.AddWithValue("$LeftAt", sessionPlayer.LeftAt.Value.ToString("o"));
+
+                int rowCount = command.ExecuteNonQuery();
+                if (rowCount == 1)
+                {
+                    Logger.Info(body: "Session player ended", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["sessionId"] = sessionPlayer.SessionId, ["cashOut"] = sessionPlayer.CashOut });
+                    return sessionPlayer;
+                }
+                Logger.Warn(body: "No active session player to end", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["rowCount"] = rowCount });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to end session player", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId }, exception: exception);
+                throw;
+            }
+        }
+
+        private static DateTime ParseDateTime(string text)
+        {
+            return DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
+        }
+    }
+}

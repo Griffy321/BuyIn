@@ -1,5 +1,4 @@
 using BuyIn.Data.Config;
-using BuyIn.Data.Write;
 using BuyIn.Features.Player;
 using BuyIn.Features.PlayerRepository;
 
@@ -22,20 +21,22 @@ Setup.CreateTable(PlayerData.DbName, PlayerData.TableName, typeof(Player), nameo
 
 app.MapPost("/players", (CreatePlayerRequest req) => // post has a body
 {
-    var player = new Player(req.FirstName, req.LastName);
-    bool isPlayerInserted = Insert.WriteRecord(PlayerData.DbName, PlayerData.TableName, player);
-    if (isPlayerInserted)
+    try
     {
-        return Results.Ok(new CreatePlayerResponse(player.PlayerId));
+        var player = new Player(req.FirstName, req.LastName);
+        if (PlayerData.SavePlayer(player) is not null)
+        {
+            return Results.Ok(new CreatePlayerResponse(player.PlayerId));
+        }
     }
-    else
+    catch // the repository already logged the exception, so it isn't needed here
     {
-        return Results.Problem(
-            detail: "Failed to create the user.",
-            statusCode: StatusCodes.Status500InternalServerError,
-            title: "Server error"
-        );
     }
+    return Results.Problem(
+        detail: "Failed to create the user.",
+        statusCode: StatusCodes.Status500InternalServerError,
+        title: "Server error"
+    );
 });
 
 app.MapGet("/players/{playerId}", (string playerId) => // get has no body so jus ttakes a player id in the lambda
