@@ -8,4 +8,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Setup.RunSchema reads these from the build output at runtime -->
+    <None Include="BuyIn.Data/Schemas/*.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

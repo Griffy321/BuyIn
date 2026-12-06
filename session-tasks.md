@@ -4,23 +4,6 @@
 
 In rough order: each topic builds on the ones before it. "In BuyIn" is something in this project to look at with that topic in mind.
 
-### 1. Object-oriented programming
-- [ ] [Object-oriented programming in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/tutorials/oop) (Microsoft tutorial: encapsulation, inheritance, polymorphism)
-- [ ] [Classes, structs and records](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/) (when to use which)
-- In BuyIn: `Session` and `SessionPlayer` hold data *and* the rules that change it (`AddPlayer`, `SetCashedOut`). Which properties should outside code be able to set, and which only the class itself?
-
-### 2. SOLID
-- [ ] [SOLID: the first five principles of object-oriented design](https://www.digitalocean.com/community/conceptual-articles/s-o-l-i-d-the-first-five-principles-of-object-oriented-design) (DigitalOcean, one short example per principle)
-- [ ] [Architectural principles](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles) (Microsoft: SOLID, separation of concerns and dependency inversion applied to ASP.NET Core)
-- In BuyIn: what is each class's single responsibility? Does anything do two jobs, e.g. an endpoint that validates, builds objects *and* decides how to save them?
-
-### 3. KISS, DRY and YAGNI
-- [ ] [KISS principle](https://en.wikipedia.org/wiki/KISS_principle)
-- [ ] [Don't repeat yourself](https://en.wikipedia.org/wiki/Don%27t_repeat_yourself)
-- [ ] [YAGNI](https://martinfowler.com/bliki/Yagni.html) (Martin Fowler: "you aren't gonna need it")
-- [ ] [The wrong abstraction](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction) (Sandi Metz: why some duplication is better than a bad shared helper; the counterweight to DRY)
-- In BuyIn: every repository method repeats the same try / connection / command / log / throw shape. Worth sharing, or clearer left as it is?
-
 ### 4. Design patterns
 - [ ] [Design patterns catalogue](https://refactoring.guru/design-patterns) (Refactoring.Guru, with C# examples; skim the list, read the ones that sound familiar)
 - [ ] [Code smells](https://refactoring.guru/refactoring/smells) (signs code needs restructuring)

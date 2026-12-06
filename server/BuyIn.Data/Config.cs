@@ -1,60 +1,148 @@
-// #~#~ TODO: write the database setup (Python original: git show main:server/buyin/data/config.py)
-// Everything about finding, creating and connecting to the SQLite files.
-//
-// Names the rest of the code already uses (keep them, or rename those places too):
-//   namespace BuyIn.Data.Config          PlayerRepository.cs and Program.cs have "using BuyIn.Data.Config;"
-//   public static class Setup            Program.cs calls Setup.CreateTable, PlayerRepository.cs calls Setup.CreateConnection
-//
-// The NuGet package is already in BuyIn.csproj: Microsoft.Data.Sqlite (SqliteConnection, SqliteCommand).
-// Log with Logger (using BuyIn.Tools.Log;) and resource: nameof(Setup), the same as Python's _RESOURCE = "Setup".
-//
-// Where the files live:
-//   The databases go in a "Database" folder on the Desktop, e.g. Desktop\Database\BuyInPlayer.db.
-//   Python had paths.py for the Desktop because of OneDrive; in C#, Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
-//   already gets it right. Your existing .db files from testing are already there.
-//
-// What to write:
-//
-//   (private) get a database's full path from its name
-//     the Database folder + dbName
-//
-//   (private) validate a database name
-//     the name must end in ".db". If it doesn't: log a Warning "Database name must end with .db" with the
-//     dbName, then throw (Python raised ValueError; ArgumentException fits in C#).
-//
-//   bool CreateDB(string dbName)
-//     validate the name. If the file doesn't exist, make the Database folder (if needed) and an empty file,
-//     log "Database file created" and return true. If it already exists, log "Database file already exists"
-//     and return true. If making it fails, log an Error "Failed to create database file" and return false.
-//
-//   SqliteConnection CreateConnection(string dbName)
-//     validate the name, then open and return a connection. The caller closes it ("using var connection = ...",
-//     like PlayerRepository.cs does).
-//     - open it read/write only, so a missing file is an error instead of SQLite quietly making a new empty one
-//       (look up the "Mode" keyword for Microsoft.Data.Sqlite connection strings)
-//     - turn foreign keys on, or SQLite ignores the REFERENCES in sessions.sql. Python ran "PRAGMA foreign_keys = ON";
-//       Microsoft.Data.Sqlite also has a connection string keyword for it
-//     - log "Opening database connection" before and "Database connection opened" after.
-//       If it fails, log an Error "Failed to open database connection" and rethrow so the caller knows.
-//
-//   bool CreateTable(string dbName, string tableName, Type recordType, string primaryKey)
-//     builds a table from a class: one column per public property, named the same as the property, with the
-//     primaryKey property marked PRIMARY KEY. Program.cs uses it to make the Players table from the Player class.
-//     Run "CREATE TABLE IF NOT EXISTS ..." so it's safe on every startup.
-//     Log "Table ready" and return true, or log an Error "Failed to create table" and return false.
-//     Look up: reflection, Type.GetProperties().
-//
-//   bool RunSchema(string dbName, string schemaFileName)
-//     runs a .sql file from BuyIn.Data/Schemas against the database. Program.cs needs it on startup for sessions.sql.
-//     - call CreateDB first, because the read/write connection can't open a file that doesn't exist yet
-//     - the .sql file isn't copied next to the built app by default, so look up CopyToOutputDirectory for the
-//       .csproj (or embedded resources) and AppContext.BaseDirectory to find it at runtime
-//     - the file has several statements; check that a single command will run them all
-//     - log "Schema applied", or an Error "Failed to apply schema" and return false
-//
-//   (private) map a C# type to a SQLite column type
-//     int, long, bool -> INTEGER; double, float -> REAL; everything else -> TEXT.
-//     Treat int? the same as int (look up Nullable.GetUnderlyingType).
-//
-// Side note: in both the old C# and the Python, CreateTable didn't call CreateDB, so on a fresh PC with no
-// BuyInPlayer.db the Players table couldn't be made. Worth deciding whether it should.
+namespace BuyIn.Data.Config
+{
+    using System.Reflection;
+    using Microsoft.Data.Sqlite;
+    using BuyIn.Tools.Log;
+
+    // Everything to do with connecting to the db files
+    public static class Setup
+    {
+        private static readonly string _databaseFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "Database");
+        private static readonly string _schemaFolder = Path.Combine(AppContext.BaseDirectory, "BuyIn.Data", "Schemas");
+
+        private static string GetDatabasePath(string dbName)
+        {
+            return Path.Combine(_databaseFolder, dbName);
+        }
+
+        private static void ValidateDatabaseName(string dbName)
+        {
+            if (!dbName.EndsWith(".db"))
+            {
+                Logger.Warn(body: "Database name must end with .db", resource: nameof(Setup), attributes: new() { ["dbName"] = dbName });
+                throw new ArgumentException("dbName must end with .db", nameof(dbName));
+            }
+        }
+
+        public static bool CreateDB(string dbName)
+        {
+            ValidateDatabaseName(dbName);
+            string databasePath = GetDatabasePath(dbName);
+            if (File.Exists(databasePath))
+            {
+                Logger.Info(body: "Database file already exists", resource: nameof(Setup), attributes: new() { ["path"] = databasePath });
+                return true;
+            }
+            try
+            {
+                Directory.CreateDirectory(_databaseFolder); // does nothing if the folder is already there
+                File.Create(databasePath).Dispose(); // Dispose closes the file so SQLite can open it
+                Logger.Info(body: "Database file created", resource: nameof(Setup), attributes: new() { ["path"] = databasePath });
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to create database file", resource: nameof(Setup), attributes: new() { ["path"] = databasePath }, exception: exception);
+                return false;
+            }
+        }
+
+        public static SqliteConnection CreateConnection(string dbName)
+        {
+            ValidateDatabaseName(dbName);
+            string connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = GetDatabasePath(dbName),
+                Mode = SqliteOpenMode.ReadWrite,
+                ForeignKeys = true,
+            }.ToString();
+
+            Logger.Info(body: "Opening database connection", resource: nameof(Setup), attributes: new() { ["connectionString"] = connectionString });
+            var connection = new SqliteConnection(connectionString);
+            try
+            {
+                connection.Open();
+                Logger.Info(body: "Database connection opened", resource: nameof(Setup));
+                return connection;
+            }
+            catch (Exception exception)
+            {
+                connection.Dispose();
+                Logger.Error(body: "Failed to open database connection", resource: nameof(Setup), attributes: new() { ["connectionString"] = connectionString }, exception: exception);
+                throw;
+            }
+        }
+
+        public static bool CreateTable(string dbName, string tableName, Type recordType, string primaryKey)
+        {
+            if (!CreateDB(dbName)) 
+            {
+                return false;
+            }
+
+            var columns = new List<string>();
+            foreach (PropertyInfo property in recordType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                string column = $"{property.Name} {GetSqlType(property.PropertyType)}";
+                if (property.Name == primaryKey)
+                {
+                    column += " PRIMARY KEY";
+                }
+                columns.Add(column);
+            }
+
+            try
+            {
+                using var connection = CreateConnection(dbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"CREATE TABLE IF NOT EXISTS {tableName} ({string.Join(", ", columns)})";
+                command.ExecuteNonQuery();
+                Logger.Info(body: "Table ready", resource: nameof(Setup), attributes: new() { ["dbName"] = dbName, ["tableName"] = tableName });
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to create table", resource: nameof(Setup), attributes: new() { ["dbName"] = dbName, ["tableName"] = tableName }, exception: exception);
+                return false;
+            }
+        }
+
+        public static bool RunSchema(string dbName, string schemaFileName)
+        {
+            if (!CreateDB(dbName))
+            {
+                return false;
+            }
+            string schemaPath = Path.Combine(_schemaFolder, schemaFileName);
+            try
+            {
+                string schemaSql = File.ReadAllText(schemaPath);
+                using var connection = CreateConnection(dbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = schemaSql;
+                command.ExecuteNonQuery();
+                Logger.Info(body: "Schema applied", resource: nameof(Setup), attributes: new() { ["dbName"] = dbName, ["schemaFile"] = schemaFileName });
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to apply schema", resource: nameof(Setup), attributes: new() { ["dbName"] = dbName, ["schemaFile"] = schemaFileName }, exception: exception);
+                return false;
+            }
+        }
+
+        private static string GetSqlType(Type type)
+        {
+            Type underlyingType = Nullable.GetUnderlyingType(type) ?? type; // int? -> int
+            if (underlyingType == typeof(int) || underlyingType == typeof(long) || underlyingType == typeof(bool))
+            {
+                return "INTEGER";
+            }
+            if (underlyingType == typeof(double) || underlyingType == typeof(float))
+            {
+                return "REAL";
+            }
+            return "TEXT";
+        }
+    }
+}
