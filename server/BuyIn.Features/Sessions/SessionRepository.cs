@@ -1,7 +1,7 @@
 namespace BuyIn.Features.SessionRepository
 {
-    using System.Globalization;
     using BuyIn.Data.Config;
+    using BuyIn.Data.Reader;
     using BuyIn.Features.Session;
     using BuyIn.Features.SessionPlayer;
     using BuyIn.Tools.Log;
@@ -96,11 +96,9 @@ namespace BuyIn.Features.SessionRepository
                 if (reader.Read())
                 {
                     var session = new Session(reader.GetString(reader.GetOrdinal("HostPlayerId")), reader.GetString(reader.GetOrdinal("SessionId")));
-                    session.InitializedAt = ParseDateTime(reader.GetString(reader.GetOrdinal("InitializedAt")));
+                    session.InitializedAt = reader.GetFieldValue<DateTime>(reader.GetOrdinal("InitializedAt"));
                     session.IsSettled = reader.GetBoolean(reader.GetOrdinal("IsSettled"));
-
-                    int endedAtOrdinal = reader.GetOrdinal("EndedAt"); // null until the session is settled
-                    session.EndedAt = reader.IsDBNull(endedAtOrdinal) ? null : ParseDateTime(reader.GetString(endedAtOrdinal));
+                    session.EndedAt = reader.ReadNullable<DateTime?>("EndedAt"); // null until the session is settled
 
                     Logger.Info(body: "Session loaded", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId });
                     return session;
@@ -151,15 +149,11 @@ namespace BuyIn.Features.SessionRepository
                     );
 
                     // JoinedAt, Status, CashOut and LeftAt can all be null
-                    int joinedAtOrdinal = reader.GetOrdinal("JoinedAt");
-                    int statusOrdinal = reader.GetOrdinal("Status");
-                    int cashOutOrdinal = reader.GetOrdinal("CashOut");
-                    int leftAtOrdinal = reader.GetOrdinal("LeftAt");
-                    sessionPlayer.JoinedAt = reader.IsDBNull(joinedAtOrdinal) ? null : ParseDateTime(reader.GetString(joinedAtOrdinal));
-                    sessionPlayer.Status = reader.IsDBNull(statusOrdinal) ? null : reader.GetString(statusOrdinal);
+                    sessionPlayer.JoinedAt = reader.ReadNullable<DateTime?>("JoinedAt");
+                    sessionPlayer.Status = reader.ReadNullable<string>("Status");
                     sessionPlayer.IsSettled = reader.GetBoolean(reader.GetOrdinal("IsSettled"));
-                    sessionPlayer.CashOut = reader.IsDBNull(cashOutOrdinal) ? null : reader.GetInt32(cashOutOrdinal);
-                    sessionPlayer.LeftAt = reader.IsDBNull(leftAtOrdinal) ? null : ParseDateTime(reader.GetString(leftAtOrdinal));
+                    sessionPlayer.CashOut = reader.ReadNullable<int?>("CashOut");
+                    sessionPlayer.LeftAt = reader.ReadNullable<DateTime?>("LeftAt");
 
                     Logger.Info(body: "Session player loaded", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayerId });
                     return sessionPlayer;
@@ -350,11 +344,6 @@ namespace BuyIn.Features.SessionRepository
                 Logger.Error(body: "Failed to end session player", resource: nameof(SessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId }, exception: exception);
                 throw;
             }
-        }
-
-        private static DateTime ParseDateTime(string text)
-        {
-            return DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
         }
     }
 }
