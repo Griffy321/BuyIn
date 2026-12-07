@@ -7,10 +7,10 @@ namespace BuyIn.Data.Reader
     {
         // Reads a column that can be NULL in the database. Use a nullable type for numbers and dates,
         // e.g. ReadNullable<int?>, or an empty column comes back as 0 instead of null.
-        public static T? ReadNullable<T>(this SqliteDataReader reader, string columnName)
+        public static TValue? ReadNullable<TValue>(this SqliteDataReader reader, string columnName)
         {
             int ordinal = reader.GetOrdinal(columnName);
-            return reader.IsDBNull(ordinal) ? default : reader.GetFieldValue<T>(ordinal);
+            return reader.IsDBNull(ordinal) ? default : reader.GetFieldValue<TValue>(ordinal);
         }
     }
 }
