@@ -6,7 +6,6 @@ namespace BuyIn.Api.Sessions
     using BuyIn.Features.SessionPlayer;
     using BuyIn.Features.SessionRepository;
 
-    // #~#~ TODO: leave session / cash out, cashing out one player, and cashing out a whole session
     public static class SessionEndpoints
     {
         public static void MapSessionEndpoints(this WebApplication app)
@@ -82,6 +81,79 @@ namespace BuyIn.Api.Sessions
                     return Results.Problem(detail: "Couldn't save the session player", statusCode: StatusCodes.Status500InternalServerError);
                 }
             });
+
+            // Cashes out every player and ends the session in one call
+            app.MapPost("/sessions/{sessionId}/end", (string sessionId, EndSessionRequest request) =>
+            {
+                if (request.Players is null || request.Players.Count == 0)
+                {
+                    return Results.Problem(detail: "Send a cash out for every player in the session", statusCode: StatusCodes.Status400BadRequest);
+                }
+                foreach (PlayerCashOut playerCashOut in request.Players)
+                {
+                    if (playerCashOut.CashOut < 0)
+                    {
+                        return Results.Problem(detail: $"Cash out for {playerCashOut.SessionPlayerId} can't be negative", statusCode: StatusCodes.Status400BadRequest);
+                    }
+                }
+
+                try
+                {
+                    Session? session = SessionData.GetSessionInfo(sessionId);
+                    if (session is null || session.IsSettled)
+                    {
+                        return Results.Problem(detail: $"No active session with ID {sessionId}", statusCode: StatusCodes.Status404NotFound);
+                    }
+
+                    // Load the players into the session so we can work out CashInPlay
+                    List<SessionPlayer> sessionPlayers = SessionData.GetActiveSessionPlayers(sessionId);
+                    foreach (SessionPlayer sessionPlayer in sessionPlayers)
+                    {
+                        if (!session.AddPlayer(sessionPlayer))
+                        {
+                            return Results.Problem(detail: "Couldn't load the session's players", statusCode: StatusCodes.Status500InternalServerError);
+                        }
+                    }
+
+                    var cashOutsByPlayerId = new Dictionary<string, int>();
+                    foreach (PlayerCashOut playerCashOut in request.Players)
+                    {
+                        SessionPlayer? sessionPlayer = sessionPlayers.Find(player => player.SessionPlayerId == playerCashOut.SessionPlayerId);
+                        if (sessionPlayer is null)
+                        {
+                            return Results.Problem(detail: $"{playerCashOut.SessionPlayerId} isn't an active player in session {sessionId}", statusCode: StatusCodes.Status400BadRequest);
+                        }
+                        if (!cashOutsByPlayerId.TryAdd(sessionPlayer.PlayerId, playerCashOut.CashOut))
+                        {
+                            return Results.Problem(detail: $"{playerCashOut.SessionPlayerId} is in the request more than once", statusCode: StatusCodes.Status400BadRequest);
+                        }
+                    }
+
+                    // SettleSession checks the cash outs and sets CashOut
+                    try
+                    {
+                        if (!session.SettleSession(cashOutsByPlayerId))
+                        {
+                            return Results.Problem(detail: "Every player in the session needs a cash out", statusCode: StatusCodes.Status400BadRequest);
+                        }
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        return Results.Problem(detail: exception.Message, statusCode: StatusCodes.Status400BadRequest); // e.g. "Cashouts total 90 but there is 100 in play"
+                    }
+
+                    if (SessionData.SettleSession(session, sessionPlayers) is not null)
+                    {
+                        return Results.Ok(new EndSessionResponse(sessionId, session.EndedAt!.Value));
+                    }
+                    return Results.Problem(detail: "Couldn't end the session", statusCode: StatusCodes.Status409Conflict); // someone else settled it first
+                }
+                catch
+                {
+                    return Results.Problem(detail: "Couldn't end the session", statusCode: StatusCodes.Status500InternalServerError);
+                }
+            });
+
         }
     }
 }

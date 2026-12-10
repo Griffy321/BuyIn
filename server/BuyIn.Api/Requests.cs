@@ -11,4 +11,7 @@ namespace BuyIn.Api.Requests
     public record CreateSessionRequest(string PlayerId, int Buyin);
     public record CreateSessionPlayerRequest(string PlayerId, int Buyin);
     public record SessionPlayerResponse(string SessionId, string SessionPlayerId); // both session endpoints return this
+    public record PlayerCashOut(string SessionPlayerId, int CashOut);
+    public record EndSessionRequest(List<PlayerCashOut> Players); // one entry for every player still in the session
+    public record EndSessionResponse(string SessionId, DateTime EndedAt);
 }
