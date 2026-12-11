@@ -6,6 +6,14 @@ namespace BuyIn.Api.Sessions
     using BuyIn.Features.SessionPlayer;
     using BuyIn.Features.SessionRepository;
 
+    // #~#~ TODO: GET /sessions/{sessionId} so the app can see who's at the table. The host needs every player's
+    // #~#~   sessionPlayerId to build the /end request. Return { sessionId, isSettled, cashInPlay, players: [ { sessionPlayerId, firstName, buyin } ] }
+    // #~#~   using SessionData.GetSessionInfo + SessionData.GetActiveSessionPlayers, plus a PlayerData lookup for each name.
+    // #~#~   Send names, not playerIds: playerId is the long-lived ID tied to a person, so don't hand it out to the whole table.
+    // #~#~ TODO (later, before anyone outside friends uses it): authentication with a secret token.
+    // #~#~   1. POST /players also returns a token; the app saves it with the playerId in playerStorage.
+    // #~#~   2. Every request sends "Authorization: Bearer <token>"; the server finds the player from the token instead of trusting a playerId in the body.
+    // #~#~   3. Permission checks: only the host can call /end, only players at the table can GET the session, you can only join as yourself.
     public static class SessionEndpoints
     {
         public static void MapSessionEndpoints(this WebApplication app)
