@@ -200,6 +200,50 @@ namespace BuyIn.Features.SessionRepository
             }
         }
 
+        // Every player in the session regardless of if their settled
+        public static List<SessionPlayer> GetAllSessionPlayers(string sessionId)
+        {
+            var sessionPlayers = new List<SessionPlayer>();
+            try
+            {
+                using var connection = Setup.CreateConnection(DbName);
+                using var command = connection.CreateCommand();
+                command.CommandText = $"""
+                    select
+                        SessionPlayerId,
+                        SessionId,
+                        PlayerId,
+                        Buyin,
+                        JoinedAt,
+                        Status,
+                        IsSettled,
+                        CashOut,
+                        LeftAt
+                    from
+                        {SessionPlayerTableName}
+                    where
+                        1 = 1
+                        and SessionId = $SessionId
+                    """;
+                command.Parameters.AddWithValue("$SessionId", sessionId);
+
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    sessionPlayers.Add(ReadSessionPlayer(reader));
+                }
+
+                Logger.Info(body: "Session players loaded", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId, ["playerCount"] = sessionPlayers.Count });
+                return sessionPlayers;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to load session players", resource: nameof(SessionData), attributes: new() { ["sessionId"] = sessionId }, exception: exception);
+                throw;
+            }
+        }
+
+
         // Builds a SessionPlayer from the row the reader is on. The query must select every SessionPlayers column
         private static SessionPlayer ReadSessionPlayer(SqliteDataReader reader)
         {

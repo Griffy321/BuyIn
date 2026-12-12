@@ -1,15 +1,13 @@
 namespace BuyIn.Api.Sessions
 {
     using BuyIn.Api.Requests;
+    using BuyIn.Features.Player;
     using BuyIn.Features.PlayerRepository;
     using BuyIn.Features.Session;
     using BuyIn.Features.SessionPlayer;
     using BuyIn.Features.SessionRepository;
+    using BuyIn.Tools.Log;
 
-    // #~#~ TODO: GET /sessions/{sessionId} so the app can see who's at the table. The host needs every player's
-    // #~#~   sessionPlayerId to build the /end request. Return { sessionId, isSettled, cashInPlay, players: [ { sessionPlayerId, firstName, buyin } ] }
-    // #~#~   using SessionData.GetSessionInfo + SessionData.GetActiveSessionPlayers, plus a PlayerData lookup for each name.
-    // #~#~   Send names, not playerIds: playerId is the long-lived ID tied to a person, so don't hand it out to the whole table.
     // #~#~ TODO (later, before anyone outside friends uses it): authentication with a secret token.
     // #~#~   1. POST /players also returns a token; the app saves it with the playerId in playerStorage.
     // #~#~   2. Every request sends "Authorization: Bearer <token>"; the server finds the player from the token instead of trusting a playerId in the body.
@@ -162,6 +160,40 @@ namespace BuyIn.Api.Sessions
                 }
             });
 
+            app.MapGet("/sessions/{sessionId}", (string sessionId) =>
+            {
+                try
+                {
+                    Session? session = SessionData.GetSessionInfo(sessionId);
+                    if (session is null)
+                    {
+                        return Results.Problem(detail: "Couldn't fetch the session details", statusCode: StatusCodes.Status404NotFound);
+                    }
+                    List<SessionPlayer> sessionPlayers = SessionData.GetAllSessionPlayers(sessionId);
+
+                    // loop over all the sessionPlayers
+                    List<SessionPlayerInfo> sessionPlayerInfo = new List<SessionPlayerInfo>();
+                    foreach (SessionPlayer sessionPlayer in sessionPlayers)
+                    {
+                        Player? player = PlayerData.GetPlayerInfo(sessionPlayer.PlayerId);
+                        if (player is null)
+                        {
+                            // The playerId goes in the log, not the response, so it isn't sent to the app
+                            Logger.Error(body: "Session player has no matching player", resource: nameof(SessionEndpoints), attributes: new() { ["sessionId"] = sessionId, ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["playerId"] = sessionPlayer.PlayerId });
+                            return Results.Problem(detail: "Couldn't fetch the player details", statusCode: StatusCodes.Status500InternalServerError);
+                        }
+                        sessionPlayerInfo.Add(new SessionPlayerInfo(sessionPlayer.SessionPlayerId, player.PlayerFirstName, sessionPlayer.Buyin, sessionPlayer.CashOut));
+                    }
+                    int cashInPlay = sessionPlayers.Sum(sessionPlayer => sessionPlayer.Buyin);
+                    var response = new SessionInfoResponse(session.SessionId, session.IsSettled, cashInPlay, sessionPlayerInfo);
+                    return Results.Ok(response);
+                }
+                catch
+                {
+                    return Results.Problem(detail: "Couldn't fetch the session details", statusCode: StatusCodes.Status500InternalServerError);
+                }
+
+            });
         }
     }
 }

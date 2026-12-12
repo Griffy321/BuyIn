@@ -14,4 +14,6 @@ namespace BuyIn.Api.Requests
     public record PlayerCashOut(string SessionPlayerId, int CashOut);
     public record EndSessionRequest(List<PlayerCashOut> Players); // one entry for every player still in the session
     public record EndSessionResponse(string SessionId, DateTime EndedAt);
+    public record SessionPlayerInfo(string SessionPlayerId, string FirstName, int Buyin, int? CashOut);
+    public record SessionInfoResponse(string SessionId, bool IsSettled, int CashInPlay, List<SessionPlayerInfo> Players);
 }
