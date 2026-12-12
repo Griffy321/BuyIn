@@ -12,6 +12,12 @@ namespace BuyIn.Api.Sessions
     // #~#~   1. POST /players also returns a token; the app saves it with the playerId in playerStorage.
     // #~#~   2. Every request sends "Authorization: Bearer <token>"; the server finds the player from the token instead of trusting a playerId in the body.
     // #~#~   3. Permission checks: only the host can call /end, only players at the table can GET the session, you can only join as yourself.
+    // #~#~ TODO: store the host's chips on the session. Right now the app puts them in the QR code (mobile/src/invite.js),
+    // #~#~   so you can only join by scanning. Plan:
+    // #~#~   1. POST /sessions takes a list of chips, e.g. "chips": [{ "color": "#D93636", "value": 50 }] (value in pence, like Buyin).
+    // #~#~   2. Save them (a SessionChips table keyed on SessionId, or a column on Sessions).
+    // #~#~   3. GET /sessions/{sessionId} returns them, so the app only needs the sessionId to join (and a typed join code becomes possible).
+    // #~#~   Then tell me and I'll switch the app over to read chips from the server.
     public static class SessionEndpoints
     {
         public static void MapSessionEndpoints(this WebApplication app)

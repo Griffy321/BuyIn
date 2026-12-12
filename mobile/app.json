@@ -18,7 +18,15 @@
       }
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-asset",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "BuyIn uses the camera to scan the host's QR code when you join a game.",
+          "recordAudioAndroid": false
+        }
+      ]
     ]
   }
 }
