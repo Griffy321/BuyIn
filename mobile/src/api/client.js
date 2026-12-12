@@ -13,6 +13,10 @@ export class ApiError extends Error {
 // Shared by every API call: sends JSON, reads JSON back, and turns failures into readable errors.
 // Gives up after a few seconds instead of hanging forever when the server can't be reached.
 export async function request(path, options = {}) {
+  if (!API_URL) {
+    throw new Error('No server address set. Start the app with dev.ps1, or set EXPO_PUBLIC_API_URL in mobile/.env.local');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
 
