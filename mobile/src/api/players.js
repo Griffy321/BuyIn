@@ -1,7 +1,7 @@
 import { request } from './client';
 
-// One function per player endpoint. Keep these in step with the request/response shapes in
-// src/buyin/api/players.py.
+// One function per player endpoint. Keep these in step with the request/response records in
+// server/BuyIn.Api/Requests.cs and the endpoints in server/BuyIn.Api/PlayerEndpoints.cs.
 
 // POST /players  { firstName, lastName }  →  { playerId }
 export function createPlayer(firstName, lastName) {

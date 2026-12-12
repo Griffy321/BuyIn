@@ -18,7 +18,7 @@ import Chip from '../../components/Chip';
 import { savePlayerId } from '../../storage/playerStorage';
 import { colors, radius, spacing } from '../../theme';
 
-// Sends POST /players to the Python server, saves the playerId it sends back on this phone,
+// Sends POST /players to the C# server, saves the playerId it sends back on this phone,
 // then hands App the new player (via onCreated) so it can move on to the Home screen.
 // The names come from what was typed, so there's no need to ask the server for them again.
 export default function CreatePlayerScreen({ onCreated }) {
