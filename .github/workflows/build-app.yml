@@ -1,0 +1,94 @@
+# Builds the BuyIn app with Expo's build service (EAS) and hands it out:
+#   Android: an APK attached to a GitHub Release. Friends download it and install.
+#   iPhone:  sent to TestFlight. Friends install it from the TestFlight app.
+#
+# Runs when you push a version tag:
+#   git tag v1.0.0
+#   git push origin v1.0.0
+# or by hand: Actions tab > "Build app" > Run workflow (Android only builds then, no release).
+#
+# Needs (see infra/README.md):
+#   secret   EXPO_TOKEN    an Expo access token
+#   variable BUILD_IOS     "true" once you've joined the Apple Developer Program; iOS is skipped until then
+# The server address (EXPO_PUBLIC_API_URL) lives in Expo's "production" environment, not here.
+
+name: Build app
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to create the GitHub Release
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      # Builds on Expo's servers and waits for it to finish (usually 10-20 minutes).
+      - name: Build the APK
+        run: eas build --platform android --profile android-apk --non-interactive --wait --json > build.json
+
+      - name: Download the APK
+        run: curl --fail --location --output BuyIn.apk "$(jq -r '.[0].artifacts.buildUrl' build.json)"
+
+      - name: Attach it to a GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "BuyIn $GITHUB_REF_NAME" --notes "Android: download BuyIn.apk on your phone and open it. iPhone: install from TestFlight."
+          gh release upload "$GITHUB_REF_NAME" BuyIn.apk --clobber
+
+      - name: Keep the APK on manual runs
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BuyIn-apk
+          path: mobile/BuyIn.apk
+
+  ios:
+    if: vars.BUILD_IOS == 'true' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest   # the build itself runs on Expo's Macs, so no macOS runner needed
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      # --auto-submit sends it to TestFlight when the build finishes. --no-wait: Expo carries on without
+      # this job, and emails you if it fails.
+      - name: Build and send to TestFlight
+        run: eas build --platform ios --profile ios-testflight --non-interactive --no-wait --auto-submit

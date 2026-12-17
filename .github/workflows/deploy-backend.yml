@@ -1,0 +1,64 @@
+# Deploys the C# API, DynamoDB tables and budget alert to AWS (infra/template.yaml).
+#
+# Manual only for now: Actions tab > "Deploy backend" > Run workflow (on main).
+# Once the server runs on DynamoDB and you're happy with it, add a push trigger:
+#   push:
+#     branches: [main]
+#     paths: ['server/**', 'infra/template.yaml']
+#
+# Needs (Settings > Secrets and variables > Actions):
+#   secret   AWS_ROLE_ARN   from the github-role stack's output (contains your AWS account ID)
+#   secret   ALERT_EMAIL    where budget alerts go
+#   variable AWS_REGION     e.g. eu-west-2 (London)
+#
+# The repo is public, so its Actions logs are too. Secrets are masked in logs; variables are not.
+# That's also why this doesn't print the API address: find it in CloudFormation > BuyIn > Outputs.
+
+name: Deploy backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # lets the job ask GitHub for the OIDC token AWS checks
+  contents: read
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the API for Lambda (Linux, arm64)
+        run: dotnet publish server/BuyIn.csproj -c Release -r linux-arm64 --self-contained false -o server/bin/lambda
+
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy
+        env:
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: >
+          sam deploy
+          --template-file infra/template.yaml
+          --stack-name BuyIn
+          --resolve-s3
+          --capabilities CAPABILITY_IAM
+          --no-confirm-changeset
+          --no-fail-on-empty-changeset
+          --parameter-overrides "AlertEmail=$ALERT_EMAIL"
+
