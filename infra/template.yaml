@@ -1,0 +1,148 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  BuyIn backend. The C# API runs on Lambda only when a request arrives, the data lives in
+  DynamoDB (pay per request), and logs go to CloudWatch. Nothing runs between requests.
+
+  Deployed by .github/workflows/deploy-backend.yml (see infra/README.md).
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Where the budget alert emails go.
+
+Resources:
+  # --- Data ---------------------------------------------------------------
+  # On-demand (PAY_PER_REQUEST): no fixed cost, you pay per read and write.
+  # DeletionPolicy Retain: deleting the stack never deletes your data.
+
+  PlayersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: BuyIn-Players
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PlayerId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PlayerId
+          KeyType: HASH
+
+  SessionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: BuyIn-Sessions
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: SessionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: SessionId
+          KeyType: HASH
+
+  # Keyed by SessionId + SessionPlayerId, so "everyone in this session" is one Query.
+  # The ByPlayer index answers "is this player in a game right now?" (PlayerCurrentlyInSession).
+  SessionPlayersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: BuyIn-SessionPlayers
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: SessionId
+          AttributeType: S
+        - AttributeName: SessionPlayerId
+          AttributeType: S
+        - AttributeName: PlayerId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: SessionId
+          KeyType: HASH
+        - AttributeName: SessionPlayerId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: ByPlayer
+          KeySchema:
+            - AttributeName: PlayerId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  # --- Compute ------------------------------------------------------------
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: BuyIn-Api
+      # The workflow runs `dotnet publish` into this folder before deploying.
+      CodeUri: ../server/bin/lambda
+      # With AddAWSLambdaHosting the handler is just the assembly name.
+      Handler: BuyIn
+      Runtime: dotnet10
+      Architectures: [arm64]   # Graviton: cheaper per millisecond than x86
+      MemorySize: 1024         # more memory = more CPU = faster cold starts
+      Timeout: 15
+      Environment:
+        Variables:
+          PLAYERS_TABLE: !Ref PlayersTable
+          SESSIONS_TABLE: !Ref SessionsTable
+          SESSION_PLAYERS_TABLE: !Ref SessionPlayersTable
+          SESSION_PLAYERS_BY_PLAYER_INDEX: ByPlayer
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PlayersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SessionsTable
+        - DynamoDBCrudPolicy:      # also covers the ByPlayer index
+            TableName: !Ref SessionPlayersTable
+      # A public HTTPS address for the app. No auth here: the API's token auth has to do that job.
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  # Console output from the API lands here. Kept 30 days so old logs don't pile up storage costs.
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ApiFunction}
+      RetentionInDays: 30
+
+  # --- Cost guard ---------------------------------------------------------
+  # Emails you if this month's bill reaches (or is forecast to reach) $1. Budgets only work in USD.
+
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: BuyIn-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: 1
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  ApiUrl:
+    Description: The API's HTTPS address. Set it as EXPO_PUBLIC_API_URL in Expo (see infra/README.md), without the trailing slash.
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl

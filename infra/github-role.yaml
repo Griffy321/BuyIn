@@ -1,0 +1,87 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  One-off setup: lets GitHub Actions in your BuyIn repo deploy to AWS without storing any AWS keys.
+  GitHub proves who it is with a short-lived token (OIDC) and AWS hands it this role for that run only.
+
+  Create it once in the CloudFormation console (Create stack > Upload a template file), then copy
+  the RoleArn output into the repo's Actions variables as AWS_ROLE_ARN. See infra/README.md.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: Griffy321/BuyIn
+    Description: owner/name of the GitHub repo allowed to use this role.
+  CreateOidcProvider:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Set to false if this AWS account already has the token.actions.githubusercontent.com provider.
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, 'true']
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]   # AWS no longer checks this for GitHub, but the field is still accepted
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: GitHubDeploy-BuyIn   # not BuyIn-*, so the role can't edit itself
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # Only workflows running on the main branch of your repo, nothing else.
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/main
+      Policies:
+        - PolicyName: DeployBuyIn
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: CloudFormation
+                Effect: Allow
+                Action: cloudformation:*
+                Resource: '*'
+              - Sid: SamArtifactBucket   # sam deploy --resolve-s3 keeps upload zips in its own bucket
+                Effect: Allow
+                Action: s3:*
+                Resource:
+                  - arn:aws:s3:::aws-sam-cli-managed-default-*
+                  - arn:aws:s3:::aws-sam-cli-managed-default-*/*
+              - Sid: AppResources
+                Effect: Allow
+                Action: [lambda:*, dynamodb:*, logs:*, budgets:*]
+                Resource: '*'
+              - Sid: FunctionRole   # SAM creates the Lambda's own role, named after the stack
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PassRole
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/BuyIn-*
+
+Outputs:
+  RoleArn:
+    Description: Put this in GitHub > Settings > Secrets and variables > Actions > Variables as AWS_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn
