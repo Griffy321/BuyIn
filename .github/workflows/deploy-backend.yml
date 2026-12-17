@@ -6,10 +6,13 @@
 #     branches: [main]
 #     paths: ['server/**', 'infra/template.yaml']
 #
-# Needs these repo variables (Settings > Secrets and variables > Actions > Variables):
-#   AWS_ROLE_ARN     from the github-role stack's output
-#   AWS_REGION       e.g. eu-west-2 (London)
-#   ALERT_EMAIL      where budget alerts go
+# Needs (Settings > Secrets and variables > Actions):
+#   secret   AWS_ROLE_ARN   from the github-role stack's output (contains your AWS account ID)
+#   secret   ALERT_EMAIL    where budget alerts go
+#   variable AWS_REGION     e.g. eu-west-2 (London)
+#
+# The repo is public, so its Actions logs are too. Secrets are masked in logs; variables are not.
+# That's also why this doesn't print the API address: find it in CloudFormation > BuyIn > Outputs.
 
 name: Deploy backend
 
@@ -43,10 +46,12 @@ jobs:
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Deploy
+        env:
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: >
           sam deploy
           --template-file infra/template.yaml
@@ -55,7 +60,5 @@ jobs:
           --capabilities CAPABILITY_IAM
           --no-confirm-changeset
           --no-fail-on-empty-changeset
-          --parameter-overrides AlertEmail=${{ vars.ALERT_EMAIL }}
+          --parameter-overrides "AlertEmail=$ALERT_EMAIL"
 
-      - name: Show the API address
-        run: aws cloudformation describe-stacks --stack-name BuyIn --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text
