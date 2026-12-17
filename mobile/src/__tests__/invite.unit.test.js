@@ -7,7 +7,7 @@ import { chipName } from '../theme';
 
 const sessionId = 'X12pOdO4xwLw9RTDTqJUry6Dzzf4w6hY';
 
-describe('invite QR code', () => {
+describe('makeInvite + readInvite', () => {
   it('reads back exactly what the host put in', () => {
     const chips = [...DEFAULT_CHIPS, { color: '#E3A712', value: 0.1 }];
     const text = makeInvite({ sessionId, venueId: 'casino', chips });

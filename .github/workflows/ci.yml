@@ -1,4 +1,6 @@
 # Checks every pull request (and every push to main) before it's merged.
+# Job names follow the "<Kind>: <subject>" standard in tests/README.md.
+#
 # To make these block merging: Settings > Branches > add a rule for main >
 # "Require status checks to pass" and pick the jobs below.
 
@@ -18,8 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  server:
-    name: Server compiles and tests pass
+  build-server:
+    name: 'Build: C# server'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,11 +29,30 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build BuyIn.slnx -c Release
-      # Runs any test projects in the solution. There aren't any yet: add one under /tests/ and it runs here.
-      - run: dotnet test BuyIn.slnx -c Release --no-build
 
-  app:
-    name: App tests pass and it bundles
+  unit-tests-server:
+    name: 'Unit tests: C# server'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # Runs the test projects under tests/unit/. Says so plainly while there are none,
+      # rather than passing with zero tests and looking like it checked something.
+      - name: Run C# unit tests
+        run: |
+          projects=$(ls tests/unit/*/*.csproj 2>/dev/null || true)
+          if [ -z "$projects" ]; then
+            echo "::notice title=No C# unit tests yet::Add BuyIn.UnitTests under tests/unit/ (see tests/README.md)"
+            exit 0
+          fi
+          for project in $projects; do
+            dotnet test "$project" -c Release
+          done
+
+  unit-tests-app:
+    name: 'Unit tests: App (JavaScript)'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,12 +66,27 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npm test
+
+  build-app:
+    name: 'Build: App bundle (Android + iOS)'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
       # Builds the JavaScript bundle the way a real app build would. Catches broken imports and
       # syntax errors in any screen, not just the ones with tests.
       - run: npx expo export --platform android --platform ios --output-dir "$RUNNER_TEMP/export"
 
-  api:
-    name: API end-to-end test
+  e2e-tests-api:
+    name: 'End-to-end tests: API'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +104,7 @@ jobs:
           mkdir -p ~/Desktop
           nohup dotnet run --project server/BuyIn.csproj -c Release --no-build --urls http://localhost:5000 > server.log 2>&1 &
       - name: Play a game through the API
-        run: node --test tests/api/*.test.mjs
+        run: node --test "tests/e2e/**/*.e2e.test.mjs"
         env:
           BUYIN_API_URL: http://localhost:5000
       - name: Server output (if something failed)
@@ -77,8 +113,8 @@ jobs:
           cat server.log
           cat ~/Desktop/BuyInLogs.txt 2>/dev/null || true
 
-  infra:
-    name: AWS templates are valid
+  lint-infra:
+    name: 'Lint: AWS templates'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
