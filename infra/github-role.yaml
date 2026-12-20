@@ -7,10 +7,13 @@ Description: >
   the RoleArn output into the repo's Actions variables as AWS_ROLE_ARN. See infra/README.md.
 
 Parameters:
-  GitHubRepo:
+  # The repo uses GitHub's immutable OIDC subject, so tokens name the owner and repo by name AND id.
+  # Check yours with: gh api repos/OWNER/REPO/actions/oidc/customization/sub (the sub_claim_prefix).
+  # The ids stay the same if the repo is renamed, and a new repo that takes the old name can't use this role.
+  GitHubSubjectPrefix:
     Type: String
-    Default: Griffy321/BuyIn
-    Description: owner/name of the GitHub repo allowed to use this role.
+    Default: repo:Griffy321@157849159/BuyIn@1393664012
+    Description: The repo's OIDC sub_claim_prefix. Only workflows from this repo can use the role.
   CreateOidcProvider:
     Type: String
     Default: 'true'
@@ -45,7 +48,7 @@ Resources:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 # Only workflows running on the main branch of your repo, nothing else.
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub: !Sub ${GitHubSubjectPrefix}:ref:refs/heads/main
       Policies:
         - PolicyName: DeployBuyIn
           PolicyDocument:

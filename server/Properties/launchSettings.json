@@ -1,0 +1,14 @@
+{
+  "profiles": {
+    "BuyIn": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5000",
+      "environmentVariables": {
+        "PLAYERS_TABLE": "BuyIn-Players",
+        "SESSIONS_TABLE": "BuyIn-Sessions",
+        "SESSION_PLAYERS_TABLE": "BuyIn-SessionPlayers",
+        "SESSION_PLAYERS_BY_PLAYER_INDEX": "ByPlayer"
+      }
+    }
+  }
+}
