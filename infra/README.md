@@ -27,7 +27,7 @@ The template gives the Lambda these environment variables. Read them instead of 
 ## One-off setup: backend
 
 1. Create an AWS account, turn on MFA for the root user, and pick a region (e.g. `eu-west-2`, London). Use the same region for everything below.
-2. CloudFormation console > Create stack > Upload a template file > `infra/github-role.yaml`. Stack name `BuyIn-GitHubRole`. Tick the IAM acknowledgement box. When it's done, copy `RoleArn` from Outputs.
+2. CloudFormation console > Create stack > Upload a template file > `infra/github-role.yaml`. Stack name `BuyIn-GitHubRole`. Tick the IAM acknowledgement box. When it's done, copy `RoleArn` from Outputs. If a deploy later fails with "Not authorized to perform sts:AssumeRoleWithWebIdentity", the role's `GitHubSubjectPrefix` doesn't match what GitHub sends: compare it with `gh api repos/Griffy321/BuyIn/actions/oidc/customization/sub`.
 3. GitHub repo > Settings > Secrets and variables > Actions. The repo is public, so its Actions logs are public too: anything personal goes in **Secrets** (masked in logs), not Variables.
    - Secret `AWS_ROLE_ARN`: the ARN from step 2 (it contains your AWS account ID)
    - Secret `ALERT_EMAIL`: your email, for budget alerts
