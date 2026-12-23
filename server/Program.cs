@@ -15,8 +15,8 @@ app.UseExceptionHandler();
 app.UseStatusCodePages();
 
 // #~#~ comment these out
-Setup.CreateTable(PlayerData.DbName, PlayerData.TableName, typeof(Player), nameof(Player.PlayerId));
-Setup.RunSchema(SessionData.DbName, "sessions.sql");
+// Setup.CreateTable(PlayerData.DbName, PlayerData.TableName, typeof(Player), nameof(Player.PlayerId));
+// Setup.RunSchema(SessionData.DbName, "sessions.sql");
 
 app.MapPlayerEndpoints();
 app.MapSessionEndpoints();
