@@ -5,8 +5,6 @@ namespace BuyIn.Tools.Log
     using BuyIn.Tools.RandomStr;
     public static class Logger
     {
-        private static readonly string _filePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "BuyInLogs.txt");
-
         public static void Info(string body, string? resource = null, Dictionary<string, object?>? attributes = null, Exception? exception = null)
         {
             Write("Info", body, resource, attributes, exception);
@@ -36,11 +34,11 @@ namespace BuyIn.Tools.Log
             try
             {
                 string json = JsonSerializer.Serialize(log);
-                File.AppendAllText(_filePath, json + Environment.NewLine);
+                Console.WriteLine(json);
             }
-            catch (Exception ex)
+            catch (Exception serializeException)
             {
-                Console.WriteLine("Failed to write log: " + ex.Message);
+                Console.WriteLine("Failed to serialize log: " + serializeException.Message);
                 Console.WriteLine(string.Join(" ", log.Values));
             }
         }
