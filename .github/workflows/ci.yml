@@ -128,10 +128,9 @@ jobs:
             --key-schema AttributeName=SessionId,KeyType=HASH AttributeName=SessionPlayerId,KeyType=RANGE \
             --global-secondary-indexes "IndexName=$SESSION_PLAYERS_BY_PLAYER_INDEX,KeySchema=[{AttributeName=PlayerId,KeyType=HASH}],Projection={ProjectionType=ALL}" > /dev/null
           aws dynamodb list-tables
-      # Logger still writes BuyInLogs.txt to the Desktop, so give the runner a Desktop until that changes.
+      # The server's logs (JSON lines from Logger) go to server.log.
       - name: Start the server
         run: |
-          mkdir -p ~/Desktop
           nohup dotnet run --project server/BuyIn.csproj -c Release --no-build --no-launch-profile --urls http://localhost:5000 > server.log 2>&1 &
       - name: Play a game through the API
         run: node --test "tests/e2e/**/*.e2e.test.mjs"
@@ -139,9 +138,7 @@ jobs:
           BUYIN_API_URL: http://localhost:5000
       - name: Server output (if something failed)
         if: failure()
-        run: |
-          cat server.log
-          cat ~/Desktop/BuyInLogs.txt 2>/dev/null || true
+        run: cat server.log
 
   lint-infra:
     name: 'Lint: AWS templates'

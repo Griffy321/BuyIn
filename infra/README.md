@@ -22,7 +22,6 @@ The template gives the Lambda these environment variables. Read them instead of 
 - Lambda hosting: `builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi)`. Function URLs send the same shape of request as an HTTP API.
 - The handler is the assembly name, `BuyIn`. If you rename the project, change `Handler` in the template.
 - Logs: anything written to the console ends up in CloudWatch under `/aws/lambda/BuyIn-Api`.
-- Don't deploy until the server runs on DynamoDB. The SQLite code would try to write to a Desktop folder that Lambda doesn't have.
 
 ## One-off setup: backend
 
