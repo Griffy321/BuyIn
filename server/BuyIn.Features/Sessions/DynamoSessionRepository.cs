@@ -288,7 +288,6 @@ namespace BuyIn.Features.DynamoSessionRepository
                     });
                 }
 
-                // And one update for the session itself
                 transactItems.Add(new TransactWriteItem
                 {
                     Update = new Update
