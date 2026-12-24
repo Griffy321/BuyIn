@@ -2,10 +2,10 @@ namespace BuyIn.Api.Sessions
 {
     using BuyIn.Api.Requests;
     using BuyIn.Features.Player;
-    using BuyIn.Features.PlayerRepository;
+    using BuyIn.Features.DynamoPlayerRepository;
     using BuyIn.Features.Session;
     using BuyIn.Features.SessionPlayer;
-    using BuyIn.Features.SessionRepository;
+    using BuyIn.Features.DynamoSessionRepository;
     using BuyIn.Tools.Log;
 
     // #~#~ TODO (later, before anyone outside friends uses it): authentication with a secret token.
@@ -23,7 +23,7 @@ namespace BuyIn.Api.Sessions
         public static void MapSessionEndpoints(this WebApplication app)
         {
             // Makes a new session with the player as host and saves both
-            app.MapPost("/sessions", (CreateSessionRequest request) =>
+            app.MapPost("/sessions", async (CreateSessionRequest request, CancellationToken cancellationToken) =>
             {
                 if (request.Buyin <= 0)
                 {
@@ -31,11 +31,11 @@ namespace BuyIn.Api.Sessions
                 }
                 try
                 {
-                    if (!PlayerData.PlayerExists(request.PlayerId))
+                    if (!await DynamoPlayerData.PlayerExistsAsync(request.PlayerId, cancellationToken))
                     {
                         return Results.Problem(detail: $"No player with ID {request.PlayerId}", statusCode: StatusCodes.Status404NotFound);
                     }
-                    if (SessionData.PlayerCurrentlyInSession(request.PlayerId))
+                    if (await DynamoSessionData.PlayerCurrentlyInSessionAsync(request.PlayerId, cancellationToken))
                     {
                         return Results.Problem(detail: $"Player {request.PlayerId} is already in an active session", statusCode: StatusCodes.Status409Conflict);
                     }
@@ -47,7 +47,7 @@ namespace BuyIn.Api.Sessions
                         return Results.Problem(detail: "Couldn't add the host", statusCode: StatusCodes.Status500InternalServerError);
                     }
 
-                    if (SessionData.SaveSession(session) is not null && SessionData.SaveSessionPlayer(sessionPlayer) is not null)
+                    if (await DynamoSessionData.SaveSessionAsync(session, cancellationToken) is not null && await DynamoSessionData.SaveSessionPlayerAsync(sessionPlayer, cancellationToken) is not null)
                     {
                         return Results.Ok(new SessionPlayerResponse(session.SessionId, sessionPlayer.SessionPlayerId));
                     }
@@ -60,7 +60,7 @@ namespace BuyIn.Api.Sessions
             });
 
             // Adds a player to an existing session
-            app.MapPost("/sessions/{sessionId}/players", (string sessionId, CreateSessionPlayerRequest request) =>
+            app.MapPost("/sessions/{sessionId}/players", async (string sessionId, CreateSessionPlayerRequest request, CancellationToken cancellationToken) =>
             {
                 if (request.Buyin <= 0)
                 {
@@ -68,21 +68,21 @@ namespace BuyIn.Api.Sessions
                 }
                 try
                 {
-                    if (!PlayerData.PlayerExists(request.PlayerId))
+                    if (!await DynamoPlayerData.PlayerExistsAsync(request.PlayerId, cancellationToken))
                     {
                         return Results.Problem(detail: $"No player with ID {request.PlayerId}", statusCode: StatusCodes.Status404NotFound);
                     }
-                    if (SessionData.PlayerCurrentlyInSession(request.PlayerId))
+                    if (await DynamoSessionData.PlayerCurrentlyInSessionAsync(request.PlayerId, cancellationToken))
                     {
                         return Results.Problem(detail: $"Player {request.PlayerId} is already in an active session", statusCode: StatusCodes.Status409Conflict);
                     }
-                    if (!SessionData.SessionExists(sessionId))
+                    if (!await DynamoSessionData.SessionExistsAsync(sessionId, cancellationToken))
                     {
                         return Results.Problem(detail: $"No active session with ID {sessionId}", statusCode: StatusCodes.Status404NotFound);
                     }
 
                     var sessionPlayer = new SessionPlayer(request.PlayerId, sessionId, request.Buyin);
-                    if (SessionData.SaveSessionPlayer(sessionPlayer) is not null)
+                    if (await DynamoSessionData.SaveSessionPlayerAsync(sessionPlayer, cancellationToken) is not null)
                     {
                         return Results.Ok(new SessionPlayerResponse(sessionId, sessionPlayer.SessionPlayerId));
                     }
@@ -95,7 +95,7 @@ namespace BuyIn.Api.Sessions
             });
 
             // Cashes out every player and ends the session in one call
-            app.MapPost("/sessions/{sessionId}/end", (string sessionId, EndSessionRequest request) =>
+            app.MapPost("/sessions/{sessionId}/end", async (string sessionId, EndSessionRequest request, CancellationToken cancellationToken) =>
             {
                 if (request.Players is null || request.Players.Count == 0)
                 {
@@ -111,14 +111,14 @@ namespace BuyIn.Api.Sessions
 
                 try
                 {
-                    Session? session = SessionData.GetSessionInfo(sessionId);
+                    Session? session = await DynamoSessionData.GetSessionInfoAsync(sessionId, cancellationToken);
                     if (session is null || session.IsSettled)
                     {
                         return Results.Problem(detail: $"No active session with ID {sessionId}", statusCode: StatusCodes.Status404NotFound);
                     }
 
                     // Load the players into the session so we can work out CashInPlay
-                    List<SessionPlayer> sessionPlayers = SessionData.GetActiveSessionPlayers(sessionId);
+                    List<SessionPlayer> sessionPlayers = await DynamoSessionData.GetActiveSessionPlayersAsync(sessionId, cancellationToken);
                     foreach (SessionPlayer sessionPlayer in sessionPlayers)
                     {
                         if (!session.AddPlayer(sessionPlayer))
@@ -154,7 +154,7 @@ namespace BuyIn.Api.Sessions
                         return Results.Problem(detail: exception.Message, statusCode: StatusCodes.Status400BadRequest); // e.g. "Cashouts total 90 but there is 100 in play"
                     }
 
-                    if (SessionData.SettleSession(session, sessionPlayers) is not null)
+                    if (await DynamoSessionData.SettleSessionAsync(session, sessionPlayers, cancellationToken) is not null)
                     {
                         return Results.Ok(new EndSessionResponse(sessionId, session.EndedAt!.Value));
                     }
@@ -166,22 +166,22 @@ namespace BuyIn.Api.Sessions
                 }
             });
 
-            app.MapGet("/sessions/{sessionId}", (string sessionId) =>
+            app.MapGet("/sessions/{sessionId}", async (string sessionId, CancellationToken cancellationToken) =>
             {
                 try
                 {
-                    Session? session = SessionData.GetSessionInfo(sessionId);
+                    Session? session = await DynamoSessionData.GetSessionInfoAsync(sessionId, cancellationToken);
                     if (session is null)
                     {
                         return Results.Problem(detail: "Couldn't fetch the session details", statusCode: StatusCodes.Status404NotFound);
                     }
-                    List<SessionPlayer> sessionPlayers = SessionData.GetAllSessionPlayers(sessionId);
+                    List<SessionPlayer> sessionPlayers = await DynamoSessionData.GetAllSessionPlayersAsync(sessionId, cancellationToken);
 
                     // loop over all the sessionPlayers
                     List<SessionPlayerInfo> sessionPlayerInfo = new List<SessionPlayerInfo>();
                     foreach (SessionPlayer sessionPlayer in sessionPlayers)
                     {
-                        Player? player = PlayerData.GetPlayerInfo(sessionPlayer.PlayerId);
+                        Player? player = await DynamoPlayerData.GetPlayerInfoAsync(sessionPlayer.PlayerId, cancellationToken);
                         if (player is null)
                         {
                             // The playerId goes in the log, not the response, so it isn't sent to the app
