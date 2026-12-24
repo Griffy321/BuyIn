@@ -12,19 +12,6 @@ namespace BuyIn.Features.DynamoSessionRepository
     public static class DynamoSessionData
     {
 
-        public static bool Holder()
-        {
-            try
-            {
-                
-            }
-            catch (Exception exception)
-            {
-                
-            }
-            return true;
-        }
-
         public static async Task<bool> SessionExistsAsync(string sessionId, CancellationToken cancellationToken = default)
         {
             try
@@ -91,131 +78,307 @@ namespace BuyIn.Features.DynamoSessionRepository
             }
         }
 
-        /// <summary>
-        /// Every player in the session who hasn't been settled yet. Replaces SessionData.GetActiveSessionPlayers.
-        /// </summary>
-        /// <remarks>
-        /// SDK: Client.QueryAsync on the session player table.
-        /// KeyConditionExpression = "SessionId = :sessionId", with ":sessionId" in ExpressionAttributeValues.
-        /// To skip settled players, add FilterExpression = "IsSettled = :false" (and ":false" -> BOOL false).
-        /// Turn each item in response.Items into a SessionPlayer with FromSessionPlayerItem.
-        /// A Query returns at most 1 MB per call; a poker night is far smaller, so one call is enough.
-        /// </remarks>
-        /// <param name="sessionId">The session whose players to load.</param>
-        /// <returns>The active players. An empty list if there are none.</returns>
-        // TODO: GetActiveSessionPlayersAsync(string sessionId), returns Task<List<SessionPlayer>>
-        public static async Task<List<SessionPlayer>> GetActiveSessionPlayersAsync(string sessionId)
+        public static async Task<List<SessionPlayer>> GetActiveSessionPlayersAsync(string sessionId, CancellationToken cancellationToken = default)
         {
-            
+            try
+            {
+                QueryRequest request = new QueryRequest
+                {
+                    TableName = DynamoDBSetup.SessionPlayerTable,
+                    KeyConditionExpression = "SessionId = :sessionId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":sessionId"] = new AttributeValue{S = sessionId},
+                        [":false"] = new AttributeValue{BOOL = false}
+                    },
+                    FilterExpression = "IsSettled = :false"
+                };
+
+                QueryResponse response = await DynamoDBSetup.Client.QueryAsync(request, cancellationToken);
+                var activeSessionPlayers = new List<SessionPlayer>();
+                if (response.Items == null || response.Items.Count == 0)
+                {
+                    Logger.Info(body: "No active players in this session", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = sessionId });
+                    return activeSessionPlayers;
+                }
+                foreach (var item in response.Items)
+                {
+                    activeSessionPlayers.Add(SessionPlayerFromItem(item));
+                }
+                Logger.Info(body: "Active session players loaded", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = sessionId, ["playerCount"] = activeSessionPlayers.Count });
+                return activeSessionPlayers;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to load active session players", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = sessionId, ["tableName"] = DynamoDBSetup.SessionPlayerTable }, exception: exception);
+                throw;
+            }
         }
 
-        /// <summary>
-        /// Every player in the session, settled or not. Replaces SessionData.GetAllSessionPlayers.
-        /// </summary>
-        /// <remarks>
-        /// SDK: the same QueryAsync as GetActiveSessionPlayersAsync, without the FilterExpression.
-        /// </remarks>
-        /// <param name="sessionId">The session whose players to load.</param>
-        /// <returns>All of the session's players. An empty list if there are none.</returns>
-        // TODO: GetAllSessionPlayersAsync(string sessionId), returns Task<List<SessionPlayer>>
-        public static async Task<List<SessionPlayer>> GetAllSessionPlayersAsync(string sessionId)
+        public static async Task<List<SessionPlayer>> GetAllSessionPlayersAsync(string sessionId, CancellationToken cancellationToken = default)
         {
-            
+            try
+            {
+                QueryRequest request = new QueryRequest
+                {
+                    TableName = DynamoDBSetup.SessionPlayerTable,
+                    KeyConditionExpression = "SessionId = :sessionId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":sessionId"] = new AttributeValue{S = sessionId}
+                    }
+                };
+
+                QueryResponse response = await DynamoDBSetup.Client.QueryAsync(request, cancellationToken);
+                var sessionPlayers = new List<SessionPlayer>();
+                if (response.Items == null || response.Items.Count == 0)
+                {
+                    Logger.Info(body: "No players in this session", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = sessionId });
+                    return sessionPlayers;
+                }
+                foreach (var item in response.Items)
+                {
+                    sessionPlayers.Add(SessionPlayerFromItem(item));
+                }
+                Logger.Info(body: "Session players loaded", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = sessionId, ["playerCount"] = sessionPlayers.Count });
+                return sessionPlayers;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to load session players", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = sessionId, ["tableName"] = DynamoDBSetup.SessionPlayerTable }, exception: exception);
+                throw;
+            }
         }
 
-        /// <summary>
-        /// Checks whether a player is in a game right now, in any session. Replaces SessionData.PlayerCurrentlyInSession.
-        /// </summary>
-        /// <remarks>
-        /// SDK: Client.QueryAsync on the session player table with IndexName = DynamoDBSetup.SessionPlayerByPlayerIndex.
-        /// KeyConditionExpression = "PlayerId = :playerId". That finds every session row for the player.
-        /// Then keep only the active ones. The old SQL used "(LeftAt is null or IsSettled = 0)": in DynamoDB,
-        /// "LeftAt is null" is attribute_not_exists(LeftAt), so something like
-        /// FilterExpression = "attribute_not_exists(LeftAt) OR IsSettled = :false".
-        /// </remarks>
-        /// <param name="playerId">The player to check.</param>
-        /// <returns>True if the player has an active row in any session.</returns>
-        // TODO: PlayerCurrentlyInSessionAsync(string playerId), returns Task<bool>
-        public static async Task<bool> PlayerCurrentlyInSessionAsync(string playerId)
+        public static async Task<bool> PlayerCurrentlyInSessionAsync(string playerId, CancellationToken cancellationToken = default)
         {
-            
+            try
+            {
+                QueryRequest request = new QueryRequest
+                {
+                    TableName = DynamoDBSetup.SessionPlayerTable,
+                    IndexName = DynamoDBSetup.SessionPlayerByPlayerIndex,
+                    KeyConditionExpression = "PlayerId = :playerId",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":playerId"] = new AttributeValue{ S = playerId},
+                        [":false"] = new AttributeValue{ BOOL = false }
+                    },
+                    FilterExpression = "attribute_not_exists(LeftAt) OR IsSettled = :false"
+                };
+
+                QueryResponse response = await DynamoDBSetup.Client.QueryAsync(request, cancellationToken);
+
+                if (response.Items == null || response.Items.Count == 0)
+                {
+                    Logger.Info(body: "Player is not in an active session", resource: nameof(DynamoSessionData), attributes: new() { ["playerId"] = playerId });
+                    return false;
+                }
+                if (response.Items.Count > 0)
+                {
+                    Logger.Info(body: "Player is in an active session", resource: nameof(DynamoSessionData), attributes: new() { ["playerId"] = playerId });
+                    return true;
+                }
+                Logger.Info(body: "Player is not in an active session", resource: nameof(DynamoSessionData), attributes: new() { ["playerId"] = playerId });
+                return false;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to check if player is in an active session", resource: nameof(DynamoSessionData), attributes: new() { ["playerId"] = playerId, ["tableName"] = DynamoDBSetup.SessionPlayerTable }, exception: exception);
+                throw;
+            }
         }
 
-        /// <summary>
-        /// Saves a new session. Replaces SessionData.SaveSession.
-        /// </summary>
-        /// <remarks>
-        /// SDK: Client.PutItemAsync on the session table.
-        /// Item: SessionId, HostPlayerId, InitializedAt, and IsSettled = false. Leave EndedAt out.
-        /// The old code didn't write IsSettled because SQLite gave it a default. DynamoDB has no defaults,
-        /// so write it here, or SessionExistsAsync won't find IsSettled to check.
-        /// ConditionExpression = "attribute_not_exists(SessionId)" so an existing session is never overwritten.
-        /// </remarks>
-        /// <param name="session">The session to save.</param>
-        /// <returns>The saved session, or null if a session with that id already exists.</returns>
-        // TODO: SaveSessionAsync(Session session), returns Task<Session?>
-        public static async Task<Session?> SaveSessionAsync(Session session)
+        public static async Task<Session?> SaveSessionAsync(Session session, CancellationToken cancellationToken = default)
         {
-            
+            try
+            {
+                PutItemRequest request = new PutItemRequest
+                {
+                    TableName = DynamoDBSetup.SessionTable,
+                    Item = SessionToItem(session),
+                    ConditionExpression = "attribute_not_exists(SessionId)"
+                };
+                await DynamoDBSetup.Client.PutItemAsync(request, cancellationToken);
+                Logger.Info(body: "Session saved", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId });
+                return session;
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                Logger.Warn(body: "Session already exists, nothing saved", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to save session", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId, ["tableName"] = DynamoDBSetup.SessionTable }, exception: exception);
+                throw new Exception("Failed to make the write", exception);
+            }
         }
 
-        /// <summary>
-        /// Saves a player joining a session. Replaces SessionData.SaveSessionPlayer.
-        /// </summary>
-        /// <remarks>
-        /// SDK: Client.PutItemAsync on the session player table, with ToSessionPlayerItem for the Item.
-        /// Write IsSettled = false for the same reason as in SaveSessionAsync.
-        /// ConditionExpression = "attribute_not_exists(SessionPlayerId)".
-        /// </remarks>
-        /// <param name="sessionPlayer">The session player to save.</param>
-        /// <returns>The saved session player, or null if one with that id already exists.</returns>
-        // TODO: SaveSessionPlayerAsync(SessionPlayer sessionPlayer), returns Task<SessionPlayer?>
-        public static async Task<SessionPlayer?> SaveSessionPlayerAsync(SessionPlayer sessionPlayer)
+        public static async Task<SessionPlayer?> SaveSessionPlayerAsync(SessionPlayer sessionPlayer, CancellationToken cancellationToken = default)
         {
-            
+            try
+            {
+                PutItemRequest request = new PutItemRequest
+                {
+                    TableName = DynamoDBSetup.SessionPlayerTable,
+                    Item = SessionPlayerToItem(sessionPlayer),
+                    ConditionExpression = "attribute_not_exists(SessionPlayerId)"
+                };
+                await DynamoDBSetup.Client.PutItemAsync(request, cancellationToken);
+                Logger.Info(body: "Session player saved", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId });
+                return sessionPlayer;
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                Logger.Warn(body: "Session player already exists, nothing saved", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to save session player", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["tableName"] = DynamoDBSetup.SessionPlayerTable }, exception: exception);
+                throw new Exception("Failed to make the write", exception);
+            }
         }
 
-        /// <summary>
-        /// Saves a settled session and every player's cash-out, all or nothing. Replaces SessionData.SettleSession.
-        /// </summary>
-        /// <remarks>
-        /// SDK: Client.TransactWriteItemsAsync. It does the job of the SQLite transaction: if any part fails,
-        /// nothing is saved.
-        /// TransactItems is a list with one TransactWriteItem per write, each holding an Update:
-        ///   - one per player: Key = SessionId + SessionPlayerId,
-        ///     UpdateExpression = "SET IsSettled = :true, CashOut = :cashOut, LeftAt = :leftAt",
-        ///     ConditionExpression = "IsSettled = :false" (same as the old "and IsSettled = 0")
-        ///   - one for the session: Key = SessionId, "SET IsSettled = :true, EndedAt = :endedAt",
-        ///     with the same condition
-        /// If any condition fails, the SDK throws TransactionCanceledException and nothing is written.
-        /// Limit: 100 writes per transaction, far more than a poker table needs.
-        /// Keep the "EndedAt is null" check at the top, as in SettleSession.
-        /// </remarks>
-        /// <param name="session">The session, already settled in memory by session.SettleSession(...).</param>
-        /// <param name="sessionPlayers">The players being settled, each with CashOut and LeftAt set.</param>
-        /// <returns>The session, or null if it or any player was already settled.</returns>
-        // TODO: SettleSessionAsync(Session session, List<SessionPlayer> sessionPlayers), returns Task<Session?>
-        public static async Task<Session?> SettleSessionAsync(Session session, List<SessionPlayer> sessionPlayers)
+        public static async Task<Session?> SettleSessionAsync(Session session, List<SessionPlayer> sessionPlayers, CancellationToken cancellationToken = default)
         {
-            
+            if (session.EndedAt is null)
+            {
+                Logger.Warn(body: "Tried to save a session that hasn't been settled", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId });
+                return null;
+            }
+
+            // DynamoDB can't SET a value to null, so every player needs a CashOut and LeftAt before we build the writes
+            foreach (SessionPlayer sessionPlayer in sessionPlayers)
+            {
+                if (sessionPlayer.CashOut is null || sessionPlayer.LeftAt is null)
+                {
+                    Logger.Warn(body: "Tried to settle a session player who hasn't cashed out", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId, ["sessionPlayerId"] = sessionPlayer.SessionPlayerId });
+                    return null;
+                }
+            }
+
+            try
+            {
+                var transactItems = new List<TransactWriteItem>();
+                // One update per player. The condition is the old "and IsSettled = 0"
+                foreach (SessionPlayer sessionPlayer in sessionPlayers)
+                {
+                    transactItems.Add(new TransactWriteItem
+                    {
+                        Update = new Update
+                        {
+                            TableName = DynamoDBSetup.SessionPlayerTable,
+                            Key = new Dictionary<string, AttributeValue>
+                            {
+                                ["SessionId"] = new AttributeValue{S = sessionPlayer.SessionId},
+                                ["SessionPlayerId"] = new AttributeValue{S = sessionPlayer.SessionPlayerId}
+                            },
+                            UpdateExpression = "SET IsSettled = :true, CashOut = :cashOut, LeftAt = :leftAt",
+                            ConditionExpression = "IsSettled = :false",
+                            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                            {
+                                [":true"] = new AttributeValue{BOOL = true},
+                                [":false"] = new AttributeValue{BOOL = false},
+                                [":cashOut"] = new AttributeValue{N = sessionPlayer.CashOut!.Value.ToString()},
+                                [":leftAt"] = new AttributeValue{S = sessionPlayer.LeftAt!.Value.ToString("o")}
+                            }
+                        }
+                    });
+                }
+
+                // And one update for the session itself
+                transactItems.Add(new TransactWriteItem
+                {
+                    Update = new Update
+                    {
+                        TableName = DynamoDBSetup.SessionTable,
+                        Key = new Dictionary<string, AttributeValue>
+                        {
+                            ["SessionId"] = new AttributeValue{S = session.SessionId}
+                        },
+                        UpdateExpression = "SET IsSettled = :true, EndedAt = :endedAt",
+                        ConditionExpression = "IsSettled = :false",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            [":true"] = new AttributeValue{BOOL = true},
+                            [":false"] = new AttributeValue{BOOL = false},
+                            [":endedAt"] = new AttributeValue{S = session.EndedAt.Value.ToString("o")}
+                        }
+                    }
+                });
+
+                TransactWriteItemsRequest request = new TransactWriteItemsRequest
+                {
+                    TransactItems = transactItems
+                };
+                await DynamoDBSetup.Client.TransactWriteItemsAsync(request, cancellationToken);
+                Logger.Info(body: "Session settled", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId, ["playerCount"] = sessionPlayers.Count });
+                return session;
+            }
+            catch (TransactionCanceledException exception)
+            {
+                // CancellationReasons has one entry per write, in the same order as transactItems.
+                // "ConditionalCheckFailed" means that row was already settled (or doesn't exist).
+                bool alreadySettled = exception.CancellationReasons?.Any(reason => reason.Code == "ConditionalCheckFailed") == true;
+                if (!alreadySettled)
+                {
+                    Logger.Error(body: "Failed to settle session", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId }, exception: exception);
+                    throw;
+                }
+                Logger.Warn(body: "Session or a session player was already settled, nothing saved", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to settle session", resource: nameof(DynamoSessionData), attributes: new() { ["sessionId"] = session.SessionId }, exception: exception);
+                throw;
+            }
         }
 
-        /// <summary>
-        /// Saves one player's cash-out. Replaces SessionData.EndSessionPlayer.
-        /// No endpoint uses it yet: you'll need it for "cash out a single player" (the other objective in tasks.md).
-        /// </summary>
-        /// <remarks>
-        /// SDK: Client.UpdateItemAsync on the session player table. Key = SessionId + SessionPlayerId, so you
-        /// need both ids; the old SQL only used SessionPlayerId.
-        /// UpdateExpression and ConditionExpression are the same as one player's update in SettleSessionAsync.
-        /// Keep the "LeftAt is null" check at the top, as in EndSessionPlayer.
-        /// </remarks>
-        /// <param name="sessionPlayer">The session player, with CashOut and LeftAt set.</param>
-        /// <returns>The session player, or null if they were already settled.</returns>
-        // TODO: EndSessionPlayerAsync(SessionPlayer sessionPlayer), returns Task<SessionPlayer?>
-        public static async Task<SessionPlayer?> EndSessionPlayerAsync(SessionPlayer sessionPlayer)
+        public static async Task<SessionPlayer?> EndSessionPlayerAsync(SessionPlayer sessionPlayer, CancellationToken cancellationToken = default)
         {
-            
+            if (sessionPlayer.LeftAt is null || sessionPlayer.CashOut is null)
+            {
+                Logger.Warn(body: "Tried to end a session player who hasn't cashed out", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId });
+                return null;
+            }
+
+            try
+            {
+                UpdateItemRequest request = new UpdateItemRequest
+                {
+                    TableName = DynamoDBSetup.SessionPlayerTable,
+                    Key = new Dictionary<string, AttributeValue>
+                    {
+                        ["SessionId"] = new AttributeValue{S = sessionPlayer.SessionId},
+                        ["SessionPlayerId"] = new AttributeValue{S = sessionPlayer.SessionPlayerId}
+                    },
+                    UpdateExpression = "SET IsSettled = :true, CashOut = :cashOut, LeftAt = :leftAt",
+                    ConditionExpression = "IsSettled = :false",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        [":true"] = new AttributeValue{BOOL = true},
+                        [":false"] = new AttributeValue{BOOL = false},
+                        [":cashOut"] = new AttributeValue{N = sessionPlayer.CashOut.Value.ToString()},
+                        [":leftAt"] = new AttributeValue{S = sessionPlayer.LeftAt.Value.ToString("o")}
+                    }
+                };
+                await DynamoDBSetup.Client.UpdateItemAsync(request, cancellationToken);
+                Logger.Info(body: "Session player ended", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["sessionId"] = sessionPlayer.SessionId, ["cashOut"] = sessionPlayer.CashOut });
+                return sessionPlayer;
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                Logger.Warn(body: "No active session player to end", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["sessionId"] = sessionPlayer.SessionId });
+                return null;
+            }
+            catch (Exception exception)
+            {
+                Logger.Error(body: "Failed to end session player", resource: nameof(DynamoSessionData), attributes: new() { ["sessionPlayerId"] = sessionPlayer.SessionPlayerId, ["tableName"] = DynamoDBSetup.SessionPlayerTable }, exception: exception);
+                throw;
+            }
         }
 
         private static Dictionary<string, AttributeValue> SessionToItem(Session session)
@@ -225,7 +388,6 @@ namespace BuyIn.Features.DynamoSessionRepository
             item["HostPlayerId"] = new AttributeValue{S = session.HostPlayerId};
             item["InitializedAt"] = new AttributeValue{S = session.InitializedAt.ToString("o")};
             item["IsSettled"] = new AttributeValue{BOOL = session.IsSettled};
-            // No nulls in DynamoDB, EndedAt is left out until the session is settled
             if (session.EndedAt is not null)
             {
                 item["EndedAt"] = new AttributeValue{S = session.EndedAt.Value.ToString("o")};
