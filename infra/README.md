@@ -36,6 +36,18 @@ The template gives the Lambda these environment variables. Read them instead of 
 
 The role only works for workflows running on `main`, so a branch or someone's fork can't deploy.
 
+## Taking it down
+
+Actions tab > **Take down backend** > Run workflow (from `main`), then pick:
+
+- `pause`: the API stops answering straight away. Nothing is deleted. Undo with `resume`.
+- `resume`: the API answers again.
+- `delete` (type `DELETE` in the confirm box): deletes the Lambda, its address, its logs, the budget alert and all three tables with their data. Can't be undone. Deploying again starts from empty with a new API address, so the app needs rebuilding.
+
+`delete` leaves two things behind: the `BuyIn-GitHubRole` stack (free, and needed to deploy again) and SAM's upload bucket `aws-sam-cli-managed-default-*` (a few MB, pennies at most). Delete them in the CloudFormation console if you're done for good.
+
+The app on people's phones can't be taken back. Once the backend is paused or deleted it just shows errors.
+
 ## One-off setup: app builds
 
 1. Create a free account at expo.dev.

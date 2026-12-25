@@ -1,0 +1,85 @@
+# Turns the backend off, back on, or deletes it. Actions tab > "Take down backend" > Run workflow (on main).
+#
+#   pause    Stops the API answering, straight away. Nothing is deleted and it costs nothing while paused.
+#            The app gets an error on every request until you resume. Use this first if anything goes wrong.
+#   resume   Undoes pause.
+#   delete   Deletes everything "Deploy backend" made: the Lambda, its HTTPS address, its logs, the budget
+#            alert AND the three DynamoDB tables with every player and game in them. This can't be undone.
+#            Running "Deploy backend" afterwards builds it all again from scratch, empty, with a NEW API
+#            address, so the app would need rebuilding with the new address.
+#
+# Uses the same AWS role as "Deploy backend", so it only works from main.
+
+name: Take down backend
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'pause, resume or delete'
+        required: true
+        type: choice
+        options: [pause, resume, delete]
+      confirm:
+        description: 'For delete only: type DELETE to confirm'
+        required: false
+        default: ''
+
+permissions:
+  id-token: write
+  contents: read
+
+# Never runs at the same time as a deploy.
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+env:
+  FUNCTION_NAME: BuyIn-Api      # FunctionName in infra/template.yaml
+  STACK_NAME: BuyIn             # --stack-name in deploy-backend.yml
+  TABLES: BuyIn-Players BuyIn-Sessions BuyIn-SessionPlayers
+
+jobs:
+  takedown:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check delete was confirmed
+        if: inputs.action == 'delete' && inputs.confirm != 'DELETE'
+        run: |
+          echo "::error::To delete, type DELETE in the confirm box. Nothing was changed."
+          exit 1
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # Reserved concurrency 0 = Lambda may run zero copies of the function, so every request is refused.
+      - name: Pause the API
+        if: inputs.action == 'pause'
+        run: |
+          aws lambda put-function-concurrency --function-name "$FUNCTION_NAME" --reserved-concurrent-executions 0
+          echo "Paused. The API refuses every request until you run this again with resume."
+
+      - name: Resume the API
+        if: inputs.action == 'resume'
+        run: |
+          aws lambda delete-function-concurrency --function-name "$FUNCTION_NAME"
+          echo "Resumed. The API is answering again."
+
+      # The tables have DeletionPolicy: Retain, so deleting the stack leaves them behind. Delete them
+      # separately, or the next "Deploy backend" fails because tables with those names already exist.
+      - name: Delete everything
+        if: inputs.action == 'delete'
+        run: |
+          aws cloudformation delete-stack --stack-name "$STACK_NAME"
+          aws cloudformation wait stack-delete-complete --stack-name "$STACK_NAME"
+          echo "Stack deleted (Lambda, HTTPS address, logs, budget alert)."
+          for table in $TABLES; do
+            if aws dynamodb describe-table --table-name "$table" > /dev/null 2>&1; then
+              aws dynamodb delete-table --table-name "$table" > /dev/null
+              aws dynamodb wait table-not-exists --table-name "$table"
+              echo "Deleted table $table."
+            fi
+          done
+          echo "Everything is gone. Run Deploy backend to start again from empty."
