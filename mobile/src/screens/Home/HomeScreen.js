@@ -1,12 +1,11 @@
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Card from '../../components/Card';
 import Chip from '../../components/Chip';
 import GamesPlayedCard from '../../components/GamesPlayedCard';
 import PnLChart from '../../components/PnLChart';
 import SpinningChip from '../../components/SpinningChip';
-import { chipOrder, colors, radius, spacing } from '../../theme';
+import { chipOrder, colors, spacing } from '../../theme';
 
 // The player's home: greeting, lifetime P&L chart, games played.
 //
@@ -16,36 +15,12 @@ import { chipOrder, colors, radius, spacing } from '../../theme';
 //
 // TODO once the server can return a player's games: pass the real list in here. Until then
 // every player has no games, so the chart shows its empty state and the count is 0.
-export default function HomeScreen({ player, isNewPlayer, onForget }) {
-  const [forgetting, setForgetting] = useState(false);
+export default function HomeScreen({ player, isNewPlayer }) {
   const games = [];
   const runningTotals = toRunningTotals(games);
 
   const firstName = player.firstName || 'there';
   const initial = player.firstName ? player.firstName[0].toUpperCase() : '?';
-
-  function confirmForget() {
-    Alert.alert(
-      'Forget this player?',
-      'The app will act like a fresh install and ask you to create a new player. The player stays in the database.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Forget me',
-          style: 'destructive',
-          onPress: async () => {
-            setForgetting(true);
-            try {
-              await onForget();
-            } catch {
-              setForgetting(false);
-              Alert.alert("Couldn't forget the player", 'Something went wrong clearing saved data.');
-            }
-          },
-        },
-      ],
-    );
-  }
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -74,15 +49,6 @@ export default function HomeScreen({ player, isNewPlayer, onForget }) {
           ))}
         </View>
 
-        {/* Dev tool: lets you test the new-player flow without reinstalling. */}
-        <Pressable
-          accessibilityRole="button"
-          onPress={confirmForget}
-          disabled={forgetting}
-          style={({ pressed }) => [styles.forgetButton, (pressed || forgetting) && styles.pressed]}
-        >
-          <Text style={styles.forgetText}>Forget me (dev)</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -118,14 +84,4 @@ const styles = StyleSheet.create({
     marginTop: 'auto',
     paddingTop: spacing.md,
   },
-  forgetButton: {
-    alignSelf: 'center',
-    borderColor: colors.red,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.md,
-  },
-  pressed: { opacity: 0.6 },
-  forgetText: { color: colors.red, fontSize: 13, fontWeight: '700' },
 });
