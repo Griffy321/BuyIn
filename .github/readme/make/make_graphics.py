@@ -3,8 +3,8 @@
     python .github/readme/make/make_graphics.py
 
 The buttons, step numbers and divider are SVGs drawn here in the app's chip colours
-(mobile/src/theme.js). The banner is a real 3D render: banner.html builds the table and the
-casino guests with three.js (scene.js) and this script screenshots it with headless Chrome
+(mobile/src/theme.js). The banner is a real 3D render: banner.html builds the app's pub,
+The Red Lion, with three.js (scene.js) and this script screenshots it with headless Chrome
 into banner.png. Needs Python 3 and Google Chrome, and `npm install` done in mobile/ (for three).
 """
 import math, os, shutil, subprocess, sys
@@ -113,7 +113,7 @@ for n, colour in [(1, RED), (2, GREEN), (3, BLUE), (4, BLACK)]:
 # ---------- Divider: groups of tidy stacks, one colour each, in chip order ----------
 W2, H2 = 1280, 60
 d = []
-GROUP_HEIGHTS = [5, 4, 3, 2, 1]   # white tallest down to black, like the stacks in the banner
+GROUP_HEIGHTS = [5, 4, 3, 2, 1]   # white tallest down to black
 group_width = 5 * 46
 groups = 4
 gap = (W2 - groups * group_width) / groups
