@@ -1047,13 +1047,24 @@ export function buildScene() {
   const onFelt = new THREE.Group();
   onFelt.position.y = FELT_TOP;
   scene.add(onFelt);
-  const STACK = 10;
-  const stacks = [
-    { colour: colors.white, x: 0.66, z: 0.44 },
-    { colour: colors.red, x: 0.22, z: 0.5 },
-    { colour: colors.green, x: -0.22, z: 0.5 },
-    { colour: colors.blue, x: -0.66, z: 0.44 },
-  ].map((stack) => ({ ...stack, count: STACK }));
+  // Each regular has their own five stacks, one per chip colour in chip order (white to black,
+  // left to right as you look), all the same height, in a row in front of them.
+  const STACK = 7;
+  const SPACING = 0.113;
+  const rows = [
+    { seat: [0.78, 1.1], centre: [0.6, 0.43] },
+    { seat: [0, 1.2], centre: [0, 0.53] },
+    { seat: [-0.78, 1.1], centre: [-0.6, 0.43] },
+  ];
+  const stacks = rows.flatMap(({ seat, centre }) => {
+    // Along the row: square to the line from the stacks to the player, pointing to your left (+x).
+    const towardPlayer = new THREE.Vector2(seat[0] - centre[0], seat[1] - centre[1]).normalize();
+    const along = new THREE.Vector2(towardPlayer.y, -towardPlayer.x);
+    return chipOrder.map((colour, index) => {
+      const offset = (2 - index) * SPACING;
+      return { colour, x: centre[0] + along.x * offset, z: centre[1] + along.y * offset, count: STACK };
+    });
+  });
   onFelt.add(chips(stacks));
   onFelt.add(
     mesh(
