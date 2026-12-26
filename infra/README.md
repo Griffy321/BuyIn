@@ -32,7 +32,7 @@ The template gives the Lambda these environment variables. Read them instead of 
    - Secret `ALERT_EMAIL`: your email, for budget alerts
    - Variable `AWS_REGION`: e.g. `eu-west-2`
 4. Actions tab > Deploy backend > Run workflow (from `main`). When it's done, get the API address from CloudFormation console > `BuyIn` stack > Outputs > `ApiUrl`. The workflow deliberately doesn't print it in the public logs.
-5. AWS emails you to confirm the budget alert subscription. Click the link.
+5. The budget alert emails you directly, so there's nothing to confirm. Check it exists under Billing and Cost Management > Budgets (`BuyIn-monthly`).
 
 The role only works for workflows running on `main`, so a branch or someone's fork can't deploy.
 

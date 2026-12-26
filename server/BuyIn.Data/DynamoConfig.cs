@@ -3,7 +3,7 @@ namespace BuyIn.Data.DynamoConfig
     using BuyIn.Tools.Log;
     using Amazon.DynamoDBv2;
 
-    // Everything to do with connecting to the dynamo db
+    // Everything to do with connecting to the dynamo db 
     public static class DynamoDBSetup
     {
         public static readonly AmazonDynamoDBClient Client = new AmazonDynamoDBClient();
