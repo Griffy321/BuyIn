@@ -110,13 +110,20 @@ for n, colour in [(1, RED), (2, GREEN), (3, BLUE), (4, BLACK)]:
     write(f'step-{n}.svg', svg(64, 64, chip_top(32, 32, 64, colour, label=str(n), label_size=44), f'Step {n}'))
 
 
-# ---------- Divider: five stacks of the same height, one per chip colour, in chip order ----------
-W2, H2 = 1280, 60
+# ---------- Divider: our poker night's starting stacks, side by side in the middle ----------
+# 20 white, 20 red, 12 green, 6 blue and 5 black: the chips we actually play with. The 20s are
+# split into two stacks of 10 so the divider stays short between sections of text.
+STARTING_STACKS = [(WHITE, 10), (WHITE, 10), (RED, 10), (RED, 10), (GREEN, 12), (BLUE, 6), (BLACK, 5)]
+CHIP_WIDTH, CHIP_THICKNESS, STACK_GAP = 40, 8, 6
+W2 = 1280
+H2 = max(count for _, count in STARTING_STACKS) * (CHIP_THICKNESS - 1) + 8
+group_width = len(STARTING_STACKS) * CHIP_WIDTH + (len(STARTING_STACKS) - 1) * STACK_GAP
+left = (W2 - group_width) / 2
 d = []
-DIVIDER_CHIPS = 5
-spot = W2 / len(CHIPS)
-for colour_index, colour in enumerate(CHIPS):
-    d.append(stack(spot * (colour_index + 0.5) - 23, 56, 46, [colour] * DIVIDER_CHIPS, height=10))
+for index, (colour, count) in enumerate(STARTING_STACKS):
+    # A little extra room between colours, so pairs of the same colour read as one pile.
+    nudge = sum(STACK_GAP for before, after in zip(STARTING_STACKS[:index], STARTING_STACKS[1:index + 1]) if before[0] != after[0])
+    d.append(stack(left + index * (CHIP_WIDTH + STACK_GAP) + nudge - 12, H2 - 3, CHIP_WIDTH, [colour] * count, height=CHIP_THICKNESS))
 write('divider.svg', svg(W2, H2, ''.join(d), ''))
 
 
