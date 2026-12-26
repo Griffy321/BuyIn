@@ -35,7 +35,7 @@ function tabChip(activeColor) {
   return ({ focused, size }) => <Chip color={focused ? activeColor : colors.inactive} size={size} />;
 }
 
-function Tabs({ player, isNewPlayer, onForget }) {
+function Tabs({ player, isNewPlayer }) {
   // Grows with the phone's bottom inset so labels clear Android's navigation buttons.
   const { bottom } = useSafeAreaInsets();
 
@@ -56,7 +56,7 @@ function Tabs({ player, isNewPlayer, onForget }) {
       }}
     >
       <Tab.Screen name="Home" options={{ tabBarIcon: tabChip(colors.blue) }}>
-        {() => <HomeScreen player={player} isNewPlayer={isNewPlayer} onForget={onForget} />}
+        {() => <HomeScreen player={player} isNewPlayer={isNewPlayer} />}
       </Tab.Screen>
       <Tab.Screen name="Games" component={GamesScreen} options={{ tabBarIcon: tabChip(colors.red) }} />
     </Tab.Navigator>
@@ -133,13 +133,6 @@ export default function App() {
     setIsNewPlayer(true);
   }
 
-  async function handleForget() {
-    await forgetGame();
-    await forgetPlayerId();
-    setSavedGame(null);
-    setPlayer(null);
-  }
-
   let screen;
   if (status === 'loading') {
     screen = (
@@ -177,7 +170,7 @@ export default function App() {
         <NavigationContainer theme={navigationTheme} initialState={initialNavigationState(savedGame)}>
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen name="Tabs">
-              {() => <Tabs player={player} isNewPlayer={isNewPlayer} onForget={handleForget} />}
+              {() => <Tabs player={player} isNewPlayer={isNewPlayer} />}
             </Stack.Screen>
             <Stack.Screen name="HostSetup" component={HostSetupScreen} />
             <Stack.Screen name="JoinScan" component={JoinScanScreen} options={{ animation: 'slide_from_bottom' }} />

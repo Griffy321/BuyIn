@@ -34,6 +34,14 @@
           "cameraPermission": "BuyIn uses the camera to scan the host's QR code when you join a game.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class expo.modules.gl.** { *; }"
+          }
+        }
       ]
     ],
     "extra": {

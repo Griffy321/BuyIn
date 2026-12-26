@@ -66,7 +66,7 @@ export default function CreatePlayerScreen({ onCreated }) {
               style={styles.input}
               value={firstName}
               onChangeText={setFirstName}
-              placeholder="James"
+              placeholder="First name"
               placeholderTextColor={colors.inactive}
               autoCapitalize="words"
               returnKeyType="next"
@@ -76,7 +76,7 @@ export default function CreatePlayerScreen({ onCreated }) {
               style={styles.input}
               value={lastName}
               onChangeText={setLastName}
-              placeholder="G"
+              placeholder="Last name"
               placeholderTextColor={colors.inactive}
               autoCapitalize="words"
               returnKeyType="done"
