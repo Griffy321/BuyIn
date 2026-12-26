@@ -110,17 +110,13 @@ for n, colour in [(1, RED), (2, GREEN), (3, BLUE), (4, BLACK)]:
     write(f'step-{n}.svg', svg(64, 64, chip_top(32, 32, 64, colour, label=str(n), label_size=44), f'Step {n}'))
 
 
-# ---------- Divider: groups of tidy stacks, one colour each, in chip order ----------
+# ---------- Divider: five stacks of the same height, one per chip colour, in chip order ----------
 W2, H2 = 1280, 60
 d = []
-GROUP_HEIGHTS = [5, 4, 3, 2, 1]   # white tallest down to black
-group_width = 5 * 46
-groups = 4
-gap = (W2 - groups * group_width) / groups
-for g in range(groups):
-    left = gap / 2 + g * (group_width + gap)
-    for colour_index, (colour, height) in enumerate(zip(CHIPS, GROUP_HEIGHTS)):
-        d.append(stack(left + colour_index * 46, 56, 38, [colour] * height, height=10))
+DIVIDER_CHIPS = 5
+spot = W2 / len(CHIPS)
+for colour_index, colour in enumerate(CHIPS):
+    d.append(stack(spot * (colour_index + 0.5) - 23, 56, 46, [colour] * DIVIDER_CHIPS, height=10))
 write('divider.svg', svg(W2, H2, ''.join(d), ''))
 
 

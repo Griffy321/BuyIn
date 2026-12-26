@@ -1048,8 +1048,8 @@ export function buildScene() {
   onFelt.position.y = FELT_TOP;
   scene.add(onFelt);
   // Each regular has their own five stacks, one per chip colour in chip order (white to black,
-  // left to right as you look), all the same height, in a row in front of them.
-  const STACK = 7;
+  // left to right as you look), stepping down from the tallest white to the shortest black.
+  const STACK_HEIGHTS = [10, 8, 6, 4, 2];
   const SPACING = 0.113;
   const rows = [
     { seat: [0.78, 1.1], centre: [0.6, 0.43] },
@@ -1062,7 +1062,7 @@ export function buildScene() {
     const along = new THREE.Vector2(towardPlayer.y, -towardPlayer.x);
     return chipOrder.map((colour, index) => {
       const offset = (2 - index) * SPACING;
-      return { colour, x: centre[0] + along.x * offset, z: centre[1] + along.y * offset, count: STACK };
+      return { colour, x: centre[0] + along.x * offset, z: centre[1] + along.y * offset, count: STACK_HEIGHTS[index] };
     });
   });
   onFelt.add(chips(stacks));
