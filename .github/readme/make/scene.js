@@ -978,38 +978,92 @@ function regular({ position, facing, color, legs, skin = SKIN, outfit = {}, drin
 }
 
 // =============================================================================================
-// The pub dog: a golden retriever sat by the table, hoping for crisps. New for the banner,
-// built like the pub cat: faceted balls and cylinders welded into one mesh.
+// The pub dog: a golden retriever who has pulled up a stool and joined the game. One paw on
+// the table, a pint up for the cheers, mouth open and tongue out. New for the banner, built
+// like the pub cat: faceted balls and cylinders welded into one mesh.
+//
+// The dog faces +z, and +x is the side nearest the camera. The origin is the top of the stool.
 
-function dog() {
+const DOG_SCALE = 1.15;
+
+function dog({ pawOnTable, drink }) {
   const gold = '#C98B3C';
   const light = '#E2B36E';
   const dark = '#8A5620';
   const nose = '#1B1412';
-  return mesh(
-    mergeParts([
-      { geometry: ball(0.17, 1), position: [0, 0.15, -0.1], scale: [1.05, 0.9, 1.15], color: gold },
-      { geometry: ball(0.15, 1), position: [0, 0.3, 0.02], scale: [0.95, 1.25, 0.95], color: gold },
-      { geometry: ball(0.11, 1), position: [0, 0.3, 0.11], scale: [0.85, 1.2, 0.6], color: light },
-      ...[-1, 1].flatMap((side) => [
-        { geometry: cylinder(0.035, 0.04, 0.26, 6), position: [side * 0.065, 0.12, 0.12], color: gold },
-        { geometry: ball(0.045), position: [side * 0.065, 0.02, 0.15], scale: [1, 0.6, 1.3], color: light },
-        { geometry: ball(0.05), position: [side * 0.15, 0.03, -0.02], scale: [0.9, 0.55, 1.5], color: gold },
+  const group = new THREE.Group();
+
+  const shoulder = (side) => [side * 0.08, 0.42, 0.07];
+  const tableElbow = [0.11, 0.3, 0.24];
+  const drinkElbow = [-0.18, 0.36, 0.16];
+  const drinkPaw = [-0.16, 0.6, 0.2];
+  group.add(
+    mesh(
+      mergeParts([
+        // Sat up straight: haunches on the stool, back upright.
+        { geometry: ball(0.17, 1), position: [0, 0.14, -0.06], scale: [1.05, 0.85, 1.1], color: gold },
+        { geometry: ball(0.15, 1), position: [0, 0.34, 0.02], scale: [0.95, 1.35, 0.9], color: gold },
+        { geometry: ball(0.11, 1), position: [0, 0.34, 0.1], scale: [0.85, 1.25, 0.6], color: light },
+        // Back legs, with the hind paws dangling off the front of the stool.
+        ...[-1, 1].flatMap((side) => [
+          { geometry: ball(0.07), position: [side * 0.13, 0.09, 0.04], scale: [0.8, 0.85, 1.4], color: gold },
+          { geometry: ball(0.045), position: [side * 0.09, -0.03, 0.17], scale: [1, 0.6, 1.3], color: light },
+        ]),
+        // Tail hanging down off the back of the stool.
+        { geometry: cylinder(0.022, 0.04, 0.26, 5), position: [0.04, 0.0, -0.22], rotation: [0.35, 0, 0.25], color: gold },
+        // Neck, red collar and brass tag.
+        { geometry: cylinder(0.08, 0.1, 0.14, 6), position: [0, 0.52, 0.05], rotation: [0.3, 0, 0], color: gold },
+        { geometry: new THREE.TorusGeometry(0.088, 0.016, 4, 10), position: [0, 0.49, 0.06], rotation: [Math.PI / 2 - 0.3, 0, 0], color: '#B3262C' },
+        { geometry: cylinder(0.02, 0.02, 0.006, 8), position: [0, 0.43, 0.145], rotation: [Math.PI / 2 - 0.2, 0, 0], color: BRASS },
+        // One front leg resting on the table, paw flat on the rail.
+        limb(shoulder(1), tableElbow, 0.04, gold),
+        limb(tableElbow, pawOnTable, 0.036, gold),
+        { geometry: ball(0.048), position: pawOnTable, scale: [1.1, 0.6, 1.35], color: light },
+        // The other raised, holding up a pint.
+        limb(shoulder(-1), drinkElbow, 0.04, gold),
+        limb(drinkElbow, drinkPaw, 0.036, gold),
+        { geometry: ball(0.048), position: drinkPaw, scale: [1.1, 1.2, 1], color: light },
       ]),
-      { geometry: cylinder(0.08, 0.1, 0.14, 6), position: [0, 0.47, 0.05], rotation: [0.35, 0, 0], color: gold },
-      { geometry: ball(0.11, 1), position: [0, 0.57, 0.08], scale: [1, 0.95, 1.05], color: gold },
-      { geometry: cylinder(0.05, 0.065, 0.12, 6), position: [0, 0.545, 0.19], rotation: [Math.PI / 2 - 0.25, 0, 0], color: light },
-      { geometry: ball(0.025), position: [0, 0.565, 0.25], color: nose },
-      { geometry: box(0.04, 0.008, 0.05), position: [0, 0.505, 0.225], rotation: [0.6, 0, 0], color: '#E07A86' },
-      ...[-1, 1].map((side) => ({ geometry: ball(0.014), position: [side * 0.045, 0.6, 0.175], color: nose })),
-      ...[-1, 1].map((side) => ({ geometry: ball(0.06), position: [side * 0.1, 0.54, 0.05], scale: [0.45, 1.2, 0.9], rotation: [0, 0, side * 0.25], color: dark })),
-      { geometry: cylinder(0.025, 0.04, 0.26, 5), position: [0.14, 0.04, -0.24], rotation: [Math.PI / 2, 0.9, 0], color: gold },
-      { geometry: new THREE.TorusGeometry(0.085, 0.015, 4, 10), position: [0, 0.45, 0.06], rotation: [Math.PI / 2 - 0.35, 0, 0], color: '#B3262C' },
-      { geometry: cylinder(0.02, 0.02, 0.006, 8), position: [0, 0.39, 0.14], rotation: [Math.PI / 2 - 0.2, 0, 0], color: BRASS },
-    ]),
-    coloured(),
-    { cast: true },
+      coloured(),
+      { cast: true },
+    ),
   );
+
+  // The head, turned to the camera and tipped up, mid-pant.
+  group.add(
+    mesh(
+      mergeParts([
+        { geometry: ball(0.11, 1), position: [0, 0, 0], scale: [1, 0.95, 1.05], color: gold },
+        // Upper jaw and nose.
+        { geometry: cylinder(0.048, 0.064, 0.12, 6), position: [0, -0.005, 0.11], rotation: [Math.PI / 2 - 0.12, 0, 0], color: light },
+        { geometry: ball(0.027), position: [0, 0.012, 0.175], color: nose },
+        // Mouth wide open: the inside, then the dropped lower jaw.
+        { geometry: box(0.07, 0.04, 0.09), position: [0, -0.055, 0.1], rotation: [0.2, 0, 0], color: '#5A1F24' },
+        { geometry: box(0.075, 0.022, 0.11), position: [0, -0.085, 0.1], rotation: [0.38, 0, 0], color: light },
+        // A long pink tongue lolling out over the lower jaw.
+        { geometry: box(0.048, 0.012, 0.1), position: [0, -0.09, 0.15], rotation: [0.75, 0, 0], color: '#E86F86' },
+        { geometry: ball(0.026), position: [0, -0.125, 0.185], scale: [1, 0.45, 1.1], color: '#E86F86' },
+        // Eyes with a little shine, and eyebrows raised.
+        ...[-1, 1].flatMap((side) => [
+          { geometry: ball(0.017), position: [side * 0.045, 0.035, 0.088], color: nose },
+          { geometry: ball(0.006), position: [side * 0.041, 0.042, 0.103], color: '#FFFFFF' },
+          { geometry: box(0.035, 0.01, 0.012), position: [side * 0.046, 0.065, 0.09], rotation: [0, 0, side * -0.3], color: dark },
+        ]),
+        // Floppy ears.
+        ...[-1, 1].map((side) => ({ geometry: ball(0.06), position: [side * 0.1, -0.03, -0.02], scale: [0.45, 1.25, 0.9], rotation: [0, 0, side * 0.25], color: dark })),
+      ]),
+      coloured(),
+      { position: [0, 0.62, 0.08], rotation: [-0.22, 0.3, 0.12], cast: true },
+    ),
+  );
+
+  // The pint, gripped against the raised paw, kept real size whatever the dog's scale.
+  const held = pint(drink, 0.7);
+  held.position.set(drinkPaw[0] - 0.055, drinkPaw[1] - 0.11, drinkPaw[2] + 0.02);
+  held.rotation.z = 0.12;
+  held.scale.setScalar(1 / DOG_SCALE);
+  group.add(held);
+  return group;
 }
 
 // =============================================================================================
@@ -1131,8 +1185,10 @@ export function buildScene() {
     }),
   );
 
-  // The dog, sat up on a bar stool at the end of the table like he's been dealt in.
-  const STOOL = { x: -1.45, z: 1.15, top: -0.16 };
+  // The dog, pulled up on a bar stool at the end of the table, side-on to the game and
+  // turned a little to the camera.
+  const STOOL = { x: -1.45, z: 0.75, top: -0.16 };
+  const DOG_FACING = 2.36;
   scene.add(
     mesh(
       mergeParts([
@@ -1148,10 +1204,13 @@ export function buildScene() {
       { position: [STOOL.x, 0, STOOL.z], cast: true },
     ),
   );
-  const pubDog = dog();
-  pubDog.position.set(STOOL.x, STOOL.top - 0.01, STOOL.z + 0.02);
-  pubDog.rotation.y = -2.75;
-  pubDog.scale.setScalar(1.15);
+  const dogY = STOOL.top - 0.01;
+  // The table paw rests on top of the leather rail, in the dog's own (scaled) coordinates.
+  const railTop = (RAIL_HEIGHT - dogY) / DOG_SCALE + 0.02;
+  const pubDog = dog({ pawOnTable: [0.1, railTop, 0.4], drink: BEERS.bitter });
+  pubDog.position.set(STOOL.x, dogY, STOOL.z);
+  pubDog.rotation.y = DOG_FACING;
+  pubDog.scale.setScalar(DOG_SCALE);
   scene.add(pubDog);
 
   return scene;
