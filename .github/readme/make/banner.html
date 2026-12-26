@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- The README banner. make_graphics.py opens this in headless Chrome and saves a screenshot as banner.png.
+     To tweak it by eye, open it in Chrome started with --allow-file-access-from-files. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: transparent; }
+  #banner {
+    position: relative;
+    width: 1280px;
+    height: 440px;
+    border-radius: 28px;
+    overflow: hidden;
+    background: #F4F6F9;
+    font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+  #facets, #scene { position: absolute; top: 0; }
+  #facets { left: 0; }
+  #scene { left: 462px; }
+  #words { position: absolute; left: 84px; top: 92px; }
+  h1 {
+    margin: 0;
+    font-size: 116px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -3px;
+    color: #17191C;
+  }
+  p {
+    margin: 16px 0 0 4px;
+    font-size: 27px;
+    line-height: 1.32;
+    font-weight: 600;
+    color: #5F6773;
+  }
+  #chips { display: flex; gap: 12px; margin: 30px 0 0 4px; }
+</style>
+</head>
+<body>
+<div id="banner">
+  <canvas id="facets" width="1280" height="440"></canvas>
+  <canvas id="scene"></canvas>
+  <div id="words">
+    <h1>BuyIn</h1>
+    <p>Poker night buy-ins and cash-outs,<br>sorted for you and your mates.</p>
+    <div id="chips"></div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from '../../../mobile/node_modules/three/build/three.module.js';
+import { buildScene } from './scene.js';
+
+const SCALE = 2; // render at twice the size so it's sharp on high-density screens
+
+// The pale low-poly backdrop: a jittered grid of triangles in near-identical tints of the app's
+// background colour, like Superhot's white world. Seeded, so it's the same every render.
+function facets() {
+  const canvas = document.getElementById('facets');
+  canvas.width = 1280 * SCALE;
+  canvas.height = 440 * SCALE;
+  canvas.style.width = '1280px';
+  canvas.style.height = '440px';
+  const context = canvas.getContext('2d');
+  context.scale(SCALE, SCALE);
+  let seed = 3;
+  const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const cell = 88;
+  const columns = Math.ceil(1280 / cell) + 2;
+  const rows = Math.ceil(440 / cell) + 2;
+  const grid = [];
+  for (let row = 0; row < rows; row++) {
+    grid.push([]);
+    for (let column = 0; column < columns; column++) {
+      grid[row].push([(column - 0.5) * cell + (random() - 0.5) * cell * 0.6, (row - 0.5) * cell + (random() - 0.5) * cell * 0.6]);
+    }
+  }
+  const base = [244, 246, 249];
+  for (let row = 0; row < rows - 1; row++) {
+    for (let column = 0; column < columns - 1; column++) {
+      const a = grid[row][column], b = grid[row][column + 1], c = grid[row + 1][column], d = grid[row + 1][column + 1];
+      for (const corners of [[a, b, d], [a, d, c]]) {
+        const tint = (random() - 0.5) * 0.06;
+        const [r, g, bl] = base.map((value) => Math.round(tint > 0 ? value + (255 - value) * tint * 2 : value * (1 + tint)));
+        context.fillStyle = `rgb(${r},${g},${bl})`;
+        context.strokeStyle = context.fillStyle;
+        context.lineWidth = 0.6;
+        context.beginPath();
+        context.moveTo(...corners[0]);
+        context.lineTo(...corners[1]);
+        context.lineTo(...corners[2]);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      }
+    }
+  }
+}
+
+// The five chips under the tagline, drawn exactly like the app's Chip component, in chip order.
+function chipRow() {
+  const order = ['#FFFFFF', '#D93636', '#15924F', '#2468DB', '#17191C'];
+  const marks = Array.from({ length: 6 }, (_, i) => i * 60);
+  document.getElementById('chips').innerHTML = order
+    .map((colour) => {
+      const white = colour === '#FFFFFF';
+      const mark = white ? '#DDE2E9' : '#FFFFFF';
+      return `<svg width="52" height="52" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="${white ? 48.5 : 50}" fill="${colour}" ${white ? 'stroke="#DDE2E9" stroke-width="3"' : ''}/>
+        ${marks.map((angle) => `<rect x="42" y="1" width="16" height="15" fill="${mark}" transform="rotate(${angle} 50 50)"/>`).join('')}
+        <circle cx="50" cy="50" r="31" fill="${colour}" stroke="${mark}" stroke-width="3"/>
+      </svg>`;
+    })
+    .join('');
+}
+
+function render() {
+  const width = 850;
+  const height = 440;
+  const canvas = document.getElementById('scene');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(SCALE);
+  renderer.setSize(width, height);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const camera = new THREE.PerspectiveCamera(24, width / height, 0.05, 60);
+  camera.position.set(0, 1.72, -3.9);
+  camera.lookAt(0, 0.1, 0.62);
+
+  renderer.render(buildScene(), camera);
+  document.body.dataset.done = 'yes';
+}
+
+facets();
+chipRow();
+render();
+</script>
+</body>
+</html>

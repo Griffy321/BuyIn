@@ -60,7 +60,7 @@ jobs:
           images="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/.github/readme"
           download="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/BuyIn.apk"
           cat > notes.md <<EOF
-          <p align="center"><img src="${images}/banner.svg" alt="BuyIn" width="100%"></p>
+          <p align="center"><img src="${images}/banner.png" alt="BuyIn" width="100%"></p>
           <p align="center"><a href="${download}"><img src="${images}/download-android.svg" alt="Download BuyIn for Android" height="64"></a></p>
 
           ### Install on Android

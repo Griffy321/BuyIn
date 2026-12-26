@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme/banner.svg" alt="BuyIn: poker night buy-ins and cash-outs, sorted for you and your mates" width="100%">
+  <img src=".github/readme/banner.png" alt="BuyIn: poker night buy-ins and cash-outs, sorted for you and your mates" width="100%">
 </p>
 
 <p align="center">
